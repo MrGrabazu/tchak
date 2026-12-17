@@ -1,2 +1,14 @@
-# Espace de travail local partagé avec l'agent — jamais versionné
+# Local workspace shared with the coding agent — never versioned
 .cache/
+
+# Dependencies and builds
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Misc
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
