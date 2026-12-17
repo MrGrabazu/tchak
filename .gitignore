@@ -1,0 +1,5 @@
+# Espace de travail local partagé avec l'agent — jamais versionné
+.cache/
+
+# Document de conception — local uniquement
+Tchak - conception.md
