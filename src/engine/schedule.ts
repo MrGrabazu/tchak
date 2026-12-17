@@ -1,6 +1,7 @@
 import {
   applySwing,
   barClicks,
+  beatTicks,
   patternGrouping,
   patternLength,
   ticksPerBar,
@@ -106,6 +107,59 @@ export function collectEvents(s: PlaybackSnapshot, from: number, to: number): Sc
     }
   }
   return result.sort((a, b) => a.tick - b.tick);
+}
+
+/** Meter of the count-in: the first pattern's. */
+function countInPattern(s: PlaybackSnapshot): Pattern | undefined {
+  return s.sequence[0]?.pattern;
+}
+
+/** Length of a count-in of `bars` bars before the sequence, in ticks. */
+export function countInLength(s: PlaybackSnapshot, bars: number): number {
+  const pattern = countInPattern(s);
+  return pattern && bars > 0 ? bars * ticksPerBar(pattern.timeSignature) : 0;
+}
+
+/**
+ * Metronome clicks of the count-in, between two positions (negative ticks: the count-in ends
+ * at tick 0). They play even when the metronome is off.
+ */
+export function countInEvents(
+  s: PlaybackSnapshot,
+  bars: number,
+  from: number,
+  to: number,
+): ScheduledEvent[] {
+  const pattern = countInPattern(s);
+  const length = countInLength(s, bars);
+  if (!pattern || length === 0) return [];
+  const bar = ticksPerBar(pattern.timeSignature);
+  const clicks = barClicks(
+    pattern.timeSignature,
+    patternGrouping(pattern),
+    s.metronome.clickEveryEighth,
+  );
+  const result: ScheduledEvent[] = [];
+  for (let b = 0; b < bars; b++) {
+    for (const c of clicks) {
+      const tick = -length + b * bar + c.tick;
+      if (tick >= from && tick < to) result.push({ kind: 'click', tick, level: c.level });
+    }
+  }
+  return result;
+}
+
+/** Beat being counted in at a (negative) tick: 1-based, out of the beats of the count-in. */
+export function countInBeat(
+  s: PlaybackSnapshot,
+  bars: number,
+  tick: number,
+): { beat: number; beats: number } | null {
+  const pattern = countInPattern(s);
+  const length = countInLength(s, bars);
+  if (!pattern || tick >= 0 || tick < -length) return null;
+  const beat = beatTicks(pattern.timeSignature);
+  return { beat: Math.floor((tick + length) / beat) + 1, beats: Math.round(length / beat) };
 }
 
 /** Playhead position for an absolute tick, or null past the end of a non-looping sequence. */

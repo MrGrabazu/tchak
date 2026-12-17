@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/context';
 import { beatUnitSymbol, displayTempo, isCompound, type TimeSignature } from '../model';
 import { BARS_RANGE, TEMPO_RANGE, currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
+import { GRID_DIVISIONS, gridDivisionLabel } from './labels';
 import { NumberField } from './NumberField';
 
 const TIME_SIGNATURES: readonly TimeSignature[] = [
@@ -16,8 +17,6 @@ const TIME_SIGNATURES: readonly TimeSignature[] = [
   [9, 8],
   [12, 8],
 ];
-
-const GRID_DIVISIONS = [2, 3, 4, 6, 8] as const;
 
 const tsLabel = (ts: TimeSignature) => `${ts[0]}/${ts[1]}`;
 
@@ -169,7 +168,7 @@ export function Transport({
         >
           {GRID_DIVISIONS.map((d) => (
             <option key={d} value={d}>
-              {t(`gridDivision.d${d}`)}
+              {gridDivisionLabel(d, t)}
             </option>
           ))}
         </select>

@@ -42,6 +42,17 @@ export interface PlaybackPosition {
   patternTick: Tick;
 }
 
+export interface PlayOptions {
+  /** Bars of metronome before the sequence starts (live recording). */
+  countInBars?: number;
+}
+
+/** Count-in in progress: beat `beat` of `beats`. */
+export interface CountIn {
+  beat: number;
+  beats: number;
+}
+
 /**
  * Playback engine. Implemented with Web Audio for now; a Rust engine (cpal) will implement the
  * same interface later.
@@ -49,8 +60,8 @@ export interface PlaybackPosition {
 export interface Engine {
   /** Sets what to play. Can be called while playing: the change is heard immediately. */
   load(snapshot: PlaybackSnapshot): void;
-  /** Starts playing the sequence from its beginning. */
-  play(): Promise<void>;
+  /** Starts playing the sequence from its beginning (after the count-in, if any). */
+  play(options?: PlayOptions): Promise<void>;
   stop(): void;
   readonly playing: boolean;
   /** Plays one sound right away (when clicking in the grid). */
@@ -59,4 +70,12 @@ export interface Engine {
   onPosition(listener: (position: PlaybackPosition | null) => void): () => void;
   /** Called when playback starts or stops (including at the end of a non-looping song). */
   onPlayingChange(listener: (playing: boolean) => void): () => void;
+  /** Called on every animation frame during the count-in, then once with null. */
+  onCountIn(listener: (countIn: CountIn | null) => void): () => void;
+  /**
+   * Timeline position (absolute ticks, negative during the count-in) of what was coming out of
+   * the speakers at the time of a DOM event (`Event.timeStamp`). Null when not playing.
+   * Used to place hits played live where the player heard them.
+   */
+  heardTickAt(eventTimeStamp: number): number | null;
 }

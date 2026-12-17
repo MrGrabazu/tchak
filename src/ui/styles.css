@@ -285,6 +285,39 @@ select,
   color: var(--acc);
 }
 
+/* Step input cursor: a column outlined in the accent colour. */
+.cell.step-cursor {
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+
+.grid-number.step-cursor {
+  color: var(--txt);
+  font-weight: 700;
+}
+
+.row-key {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel2);
+  color: var(--mute);
+  font:
+    10px ui-monospace,
+    monospace;
+  text-align: center;
+  line-height: 16px;
+}
+
+.row-label.struck .row-name,
+.row-label.struck .row-key {
+  color: var(--acc);
+}
+
+.row-label.struck .row-key {
+  border-color: var(--acc);
+}
+
 .cell::after,
 .dot {
   content: '';
@@ -690,6 +723,127 @@ h2 {
   color: var(--mute);
   font: inherit;
   font-size: 11px;
+}
+
+/* ---------- keyboard input bar ---------- */
+
+.input-bar {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.input-bar .hint {
+  margin: 0;
+}
+
+.toggle-button {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--txt);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.toggle-button.on {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #111;
+  font-weight: 600;
+}
+
+.toggle-button.record {
+  color: #ff6b7a;
+}
+
+.toggle-button.record.on {
+  background: #d93a4c;
+  border-color: #d93a4c;
+  color: #fff;
+}
+
+.record-status {
+  font-size: 13px;
+}
+
+.rec-dot {
+  color: #ff4d5e;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+.count-in {
+  color: var(--acc);
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* ---------- keyboard mapping ---------- */
+
+.mapping-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.mapping-table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.mapping-table th {
+  text-align: left;
+  color: var(--mute);
+  font-weight: normal;
+  font-size: 12px;
+  padding: 0 12px 6px 0;
+}
+
+.mapping-table td {
+  padding: 3px 12px 3px 0;
+}
+
+.keycap {
+  min-width: 56px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: var(--panel2);
+  color: var(--txt);
+  font:
+    12px ui-monospace,
+    monospace;
+  cursor: pointer;
+}
+
+.keycap.listening {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+.midi-note {
+  color: var(--mute);
+  font-family: ui-monospace, monospace;
+}
+
+.warning {
+  margin: 0;
+  color: #ffb3bc;
+  font-size: 12px;
 }
 
 /* ---------- file menu ---------- */

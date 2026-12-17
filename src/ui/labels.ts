@@ -7,6 +7,15 @@ export function elementName(element: KitElement, t: I18n['t']): string {
   return isBuiltInElement(element.id) ? t(`kit.${element.id}`) : element.id;
 }
 
+/** Grid divisions offered in the menus (cells per quarter note). */
+export const GRID_DIVISIONS = [2, 3, 4, 6, 8] as const;
+
+/** "1/16", "1/8 triplets"… for a grid division (cells per quarter note). */
+export function gridDivisionLabel(division: number, t: I18n['t']): string {
+  const known = GRID_DIVISIONS.find((d) => d === division);
+  return known === undefined ? `1/${division * 4}` : t(`gridDivision.d${known}`);
+}
+
 export function barsLabel(count: number, t: I18n['t']): string {
   return count === 1 ? t('patterns.barsOne') : t('patterns.barsMany', { count });
 }

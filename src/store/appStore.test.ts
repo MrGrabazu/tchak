@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, findHit, PPQ, setHit } from '../model';
-import { createAppStore, currentPattern, isDirty, playbackSnapshot } from './appStore';
+import { createAppStore, currentPattern, isDirty, playbackSnapshot, stepCell } from './appStore';
 
 function setup() {
   const store = createAppStore(createProject());
@@ -214,6 +214,155 @@ describe('kit rows', () => {
     expect(state().history.present.kit.every((e) => e.visible)).toBe(true);
     state().undo();
     expect(state().history.present.kit.find((e) => e.id === 'ride_bell')?.visible).toBe(false);
+  });
+});
+
+describe('step input', () => {
+  it('places hits at the cursor and keeps it inside the pattern', () => {
+    const { state, pattern } = setup();
+    const cells = 2 * 16; // createProject: 2 bars of 4/4, 16ths
+    state().setStepCursor(4);
+    state().stepHit('snare', 'accent');
+    expect(findHit(pattern(), 'snare', PPQ)?.velocity).toBe('accent');
+    state().moveStepCursor(-5);
+    expect(stepCell(state())).toBe(cells - 1);
+    state().moveStepCursor(1);
+    expect(stepCell(state())).toBe(0);
+  });
+
+  it('plays a chord: several elements on the same step', () => {
+    const { state, pattern } = setup();
+    state().stepHit('kick', 'normal');
+    state().stepHit('crash', 'accent');
+    expect(
+      pattern()
+        .hits.map((h) => h.element)
+        .sort(),
+    ).toEqual(['crash', 'kick']);
+  });
+
+  it('clears the cursor cell', () => {
+    const { state, pattern } = setup();
+    state().stepHit('kick', 'normal');
+    state().stepHit('crash', 'normal');
+    state().setStepCursor(1);
+    state().stepHit('kick', 'normal');
+    state().setStepCursor(0);
+    state().clearStep();
+    expect(pattern().hits).toEqual([{ element: 'kick', tick: PPQ / 4, velocity: 'normal' }]);
+  });
+});
+
+describe('live recording', () => {
+  const BAR = 4 * PPQ;
+
+  function recording(mode: 'replace' | 'overdub' = 'overdub') {
+    const s = setup();
+    // Existing groove: hi-hat on every beat of bar 1, kick on 1.
+    for (const cell of [0, 4, 8, 12]) s.state().clickCell('hh_closed', cell);
+    s.state().clickCell('kick', 0);
+    s.state().setRecordSettings({ mode });
+    s.state().startTake();
+    return s;
+  }
+
+  const hitsOf = (pattern: ReturnType<typeof setup>['pattern'], element: string) =>
+    pattern()
+      .hits.filter((h) => h.element === element)
+      .map((h) => h.tick);
+
+  it('switches to pattern playback of the recorded pattern', () => {
+    const { state } = setup();
+    state().setPlayMode('song');
+    state().startTake();
+    expect(state().playMode).toBe('pattern');
+    expect(playbackSnapshot(state()).sequence).toHaveLength(1);
+  });
+
+  it('quantizes hits and folds the passes onto the pattern', () => {
+    const { state, pattern } = recording();
+    const length = 2 * BAR;
+    expect(state().recordHit('snare', PPQ + 30, 'normal')).toBe(true);
+    expect(state().recordHit('snare', length + 3 * PPQ - 20, 'normal')).toBe(true);
+    expect(hitsOf(pattern, 'snare')).toEqual([PPQ, 3 * PPQ]);
+  });
+
+  it('ignores hits during the count-in', () => {
+    const { state, pattern } = recording();
+    expect(state().recordHit('snare', -PPQ, 'normal')).toBe(false);
+    expect(hitsOf(pattern, 'snare')).toEqual([]);
+  });
+
+  it('follows the quantize settings', () => {
+    const { state, pattern } = recording();
+    state().setRecordSettings({ strength: 0 });
+    state().recordHit('snare', PPQ + 30, 'normal');
+    expect(hitsOf(pattern, 'snare')).toEqual([PPQ + 30]);
+    state().setRecordSettings({ strength: 100, division: 2 });
+    state().recordHit('kick', PPQ + 300, 'normal');
+    expect(hitsOf(pattern, 'kick')).toEqual([0, PPQ + 480]);
+  });
+
+  it('overdub keeps what was there', () => {
+    const { state, pattern } = recording('overdub');
+    state().recordHit('hh_closed', PPQ / 2, 'normal');
+    expect(hitsOf(pattern, 'hh_closed')).toEqual([0, PPQ / 2, PPQ, 2 * PPQ, 3 * PPQ]);
+  });
+
+  it('replace clears an element the first time it is played, and only that element', () => {
+    const { state, pattern } = recording('replace');
+    state().recordHit('hh_closed', PPQ / 2, 'normal');
+    state().recordHit('hh_closed', (3 * PPQ) / 2, 'normal');
+    expect(hitsOf(pattern, 'hh_closed')).toEqual([PPQ / 2, (3 * PPQ) / 2]);
+    expect(hitsOf(pattern, 'kick')).toEqual([0]);
+    // Second pass: added to what the take recorded.
+    state().recordHit('hh_closed', 2 * BAR + PPQ, 'normal');
+    expect(hitsOf(pattern, 'hh_closed')).toEqual([PPQ / 2, PPQ, (3 * PPQ) / 2]);
+  });
+
+  it('undoes the last pass, one pass at a time', () => {
+    const { state, pattern } = recording();
+    const length = 2 * BAR;
+    state().recordHit('snare', PPQ, 'normal');
+    state().recordHit('snare', 3 * PPQ, 'normal');
+    state().recordHit('snare', length + 2 * PPQ, 'normal');
+    expect(hitsOf(pattern, 'snare')).toEqual([PPQ, 2 * PPQ, 3 * PPQ]);
+    state().undoLastPass();
+    expect(hitsOf(pattern, 'snare')).toEqual([PPQ, 3 * PPQ]);
+    state().undoLastPass();
+    expect(hitsOf(pattern, 'snare')).toEqual([]);
+    expect(hitsOf(pattern, 'hh_closed')).toHaveLength(4); // the groove is still there
+    state().undoLastPass(); // nothing left in the take: no change
+    expect(hitsOf(pattern, 'hh_closed')).toHaveLength(4);
+  });
+
+  it('replace clears again after the pass that cleared was undone', () => {
+    const { state, pattern } = recording('replace');
+    state().recordHit('hh_closed', PPQ / 2, 'normal');
+    state().undoLastPass();
+    expect(hitsOf(pattern, 'hh_closed')).toHaveLength(4);
+    state().recordHit('hh_closed', PPQ / 2, 'normal');
+    expect(hitsOf(pattern, 'hh_closed')).toEqual([PPQ / 2]);
+  });
+
+  it('records nothing once the take is over', () => {
+    const { state } = recording();
+    state().endTake();
+    expect(state().recordHit('snare', PPQ, 'normal')).toBe(false);
+  });
+});
+
+describe('keyboard mapping', () => {
+  it('assigns keys (undoable) and resets them', () => {
+    const { state } = setup();
+    const keyOf = (id: string) => state().history.present.kit.find((e) => e.id === id)?.key;
+    state().setElementKey('kick', 'KeyB');
+    expect(keyOf('kick')).toBe('KeyB');
+    state().undo();
+    expect(keyOf('kick')).toBe('KeyJ');
+    state().setElementKey('kick', 'KeyB');
+    state().resetElementKeys();
+    expect(keyOf('kick')).toBe('KeyJ');
   });
 });
 

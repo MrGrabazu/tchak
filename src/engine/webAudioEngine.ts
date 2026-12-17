@@ -1,7 +1,14 @@
 import { tickSeconds, velocityToMidi, type Velocity } from '../model';
-import { collectEvents, layout, locate } from './schedule';
+import {
+  collectEvents,
+  countInBeat,
+  countInEvents,
+  countInLength,
+  layout,
+  locate,
+} from './schedule';
 import { DrumSynth, voiceFor } from './synth';
-import type { Engine, PlaybackPosition, PlaybackSnapshot } from './types';
+import type { CountIn, Engine, PlaybackPosition, PlaybackSnapshot, PlayOptions } from './types';
 
 /** How far ahead sounds are scheduled, in seconds. */
 const LOOKAHEAD = 0.12;
@@ -33,6 +40,9 @@ export class WebAudioEngine implements Engine {
   private scheduledUntil = 0;
   private readonly positionListeners = new Set<(p: PlaybackPosition | null) => void>();
   private readonly playingListeners = new Set<(playing: boolean) => void>();
+  private readonly countInListeners = new Set<(countIn: CountIn | null) => void>();
+  private countInBars = 0;
+  private countingIn = false;
 
   get playing(): boolean {
     return this.isPlaying;
@@ -48,7 +58,8 @@ export class WebAudioEngine implements Engine {
       }
       const oldTotal = layout(previous).total;
       const newTotal = layout(snapshot).total;
-      if (oldTotal !== newTotal && oldTotal > 0 && newTotal > 0) {
+      const started = this.scheduledUntil >= 0; // not in the count-in
+      if (started && oldTotal !== newTotal && oldTotal > 0 && newTotal > 0) {
         // Keep the playhead at the same distance from the start of the current run.
         const run = Math.floor(this.scheduledUntil / oldTotal);
         const position = Math.min(this.scheduledUntil - run * oldTotal, newTotal - 1);
@@ -61,15 +72,17 @@ export class WebAudioEngine implements Engine {
     this.snapshot = snapshot;
   }
 
-  async play(): Promise<void> {
+  async play(options: PlayOptions = {}): Promise<void> {
     if (this.isPlaying || !this.snapshot) return;
     const { ctx, master } = this.ensureAudio();
     await ctx.resume();
     this.bus = ctx.createGain();
     this.bus.connect(master);
+    this.countInBars = options.countInBars ?? 0;
+    const start = -countInLength(this.snapshot, this.countInBars);
     this.anchorTime = ctx.currentTime + START_DELAY;
-    this.anchorTick = 0;
-    this.scheduledUntil = 0;
+    this.anchorTick = start;
+    this.scheduledUntil = start;
     this.isPlaying = true;
     this.schedule();
     this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL);
@@ -85,7 +98,25 @@ export class WebAudioEngine implements Engine {
     this.bus?.disconnect();
     this.bus = null;
     this.emitPosition(null);
+    this.emitCountIn(null);
     for (const listener of this.playingListeners) listener(false);
+  }
+
+  heardTickAt(eventTimeStamp: number): number | null {
+    if (!this.isPlaying || !this.audio) return null;
+    const { ctx } = this.audio;
+    // Context time coming out of the speakers at a given performance time.
+    const out = ctx.getOutputTimestamp?.();
+    const heard =
+      out?.contextTime !== undefined && out.performanceTime
+        ? out.contextTime + (eventTimeStamp - out.performanceTime) / 1000
+        : ctx.currentTime - (ctx.outputLatency || 0) - (performance.now() - eventTimeStamp) / 1000;
+    return this.tickAt(heard);
+  }
+
+  onCountIn(listener: (countIn: CountIn | null) => void): () => void {
+    this.countInListeners.add(listener);
+    return () => this.countInListeners.delete(listener);
   }
 
   preview(element: string, velocity: Velocity): void {
@@ -140,7 +171,12 @@ export class WebAudioEngine implements Engine {
     if (until <= this.scheduledUntil) return;
 
     const kit = new Map(s.kit.map((e) => [e.id, e]));
-    for (const event of collectEvents(s, this.scheduledUntil, until)) {
+    const from = this.scheduledUntil;
+    const events = [
+      ...(from < 0 ? countInEvents(s, this.countInBars, from, Math.min(until, 0)) : []),
+      ...(until > 0 ? collectEvents(s, Math.max(from, 0), until) : []),
+    ];
+    for (const event of events) {
       const time = Math.max(ctx.currentTime, this.timeOf(event.tick));
       if (event.kind === 'click') {
         synth.click(event.level, time, this.bus);
@@ -159,7 +195,10 @@ export class WebAudioEngine implements Engine {
     const heardAt = ctx.currentTime - (ctx.outputLatency || 0);
     const tick = this.tickAt(heardAt);
 
-    if (!s.loop && tick >= layout(s).total) {
+    if (tick < 0) {
+      this.emitPosition(null);
+      this.emitCountIn(countInBeat(s, this.countInBars, tick));
+    } else if (!s.loop && tick >= layout(s).total) {
       this.emitPosition(null);
       // Let the last notes ring, then stop.
       if (heardAt >= this.timeOf(layout(s).total) + END_TAIL) {
@@ -167,6 +206,7 @@ export class WebAudioEngine implements Engine {
         return;
       }
     } else {
+      this.emitCountIn(null);
       this.emitPosition(locate(s, tick));
     }
     this.frame = requestAnimationFrame(this.tickPosition);
@@ -174,5 +214,12 @@ export class WebAudioEngine implements Engine {
 
   private emitPosition(position: PlaybackPosition | null): void {
     for (const listener of this.positionListeners) listener(position);
+  }
+
+  /** Sends the count-in; null is sent once, when it ends. */
+  private emitCountIn(countIn: CountIn | null): void {
+    if (countIn === null && !this.countingIn) return;
+    this.countingIn = countIn !== null;
+    for (const listener of this.countInListeners) listener(countIn);
   }
 }

@@ -9,11 +9,48 @@ import {
   moveSection,
   removeSection,
   renamePattern,
+  resetElementKeys,
+  setElementKey,
   setElementVisible,
   setSectionRepeat,
   showAllElements,
   uniquePatternName,
 } from './song';
+
+describe('keyboard mapping', () => {
+  const keyOf = (project: ReturnType<typeof createProject>, id: string) =>
+    project.kit.find((e) => e.id === id)?.key;
+
+  it('gives an element a key', () => {
+    const project = setElementKey(createProject(), 'kick', 'KeyB');
+    expect(keyOf(project, 'kick')).toBe('KeyB');
+  });
+
+  it('takes the key away from the element that had it', () => {
+    // KeyF is the snare by default.
+    const project = setElementKey(createProject(), 'kick', 'KeyF');
+    expect(keyOf(project, 'kick')).toBe('KeyF');
+    expect(keyOf(project, 'snare')).toBeUndefined();
+  });
+
+  it('removes a key', () => {
+    const project = setElementKey(createProject(), 'kick', null);
+    expect(project.kit.find((e) => e.id === 'kick')).not.toHaveProperty('key');
+  });
+
+  it('resets the default keys', () => {
+    let project = setElementKey(createProject(), 'kick', 'KeyF');
+    project = {
+      ...project,
+      kit: [...project.kit, { id: 'cowbell', midiNote: 56, key: 'KeyJ', visible: true }],
+    };
+    project = resetElementKeys(project);
+    expect(keyOf(project, 'kick')).toBe('KeyJ');
+    expect(keyOf(project, 'snare')).toBe('KeyF');
+    // The custom element loses a key now used by a default.
+    expect(keyOf(project, 'cowbell')).toBeUndefined();
+  });
+});
 
 function twoPatterns() {
   const project = addPattern(createProject(), 'Chorus');

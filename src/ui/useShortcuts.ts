@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import type { FileActions } from './FileMenu';
 
-function isTextField(target: EventTarget | null): boolean {
+/** Fields that keep their own keys: typing, native undo. */
+export function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
     target.isContentEditable ||
@@ -12,16 +13,19 @@ function isTextField(target: EventTarget | null): boolean {
 
 export interface ShortcutActions extends FileActions {
   togglePlay: () => void;
+  toggleRecord: () => void;
   undo: () => void;
   redo: () => void;
 }
 
-/** Ctrl + letter → file action. */
+/** Ctrl + letter → action. */
 const FILE_SHORTCUTS: Record<string, (a: ShortcutActions, shift: boolean) => void> = {
   n: (a) => a.newProject(),
   o: (a) => a.openProject(),
   s: (a, shift) => (shift ? a.saveProjectAs() : a.saveProject()),
   e: (a) => a.exportMidi(),
+  // Also keeps Ctrl+R from reloading the page (and losing the project).
+  r: (a) => a.toggleRecord(),
 };
 
 /**

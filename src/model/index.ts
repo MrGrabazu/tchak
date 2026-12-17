@@ -7,3 +7,4 @@ export * from './metronome';
 export * from './swing';
 export * from './grooves';
 export * from './song';
+export * from './record';

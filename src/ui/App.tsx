@@ -6,10 +6,15 @@ import { useApp, useAppStore } from '../store/context';
 import { ExportDialog } from './ExportDialog';
 import { FileMenu } from './FileMenu';
 import { Grid } from './Grid';
+import { InputBar } from './InputBar';
+import { KeyMappingDialog } from './KeyMappingDialog';
 import { PatternList } from './PatternList';
 import { SongTimeline } from './SongTimeline';
 import { Transport } from './Transport';
 import { useDocument } from './useDocument';
+import { useDrumKeys } from './useDrumKeys';
+import { useKeyboardLayout } from './useKeyboardLayout';
+import { useRecorder } from './useRecorder';
 import { useShortcuts } from './useShortcuts';
 
 export function App({ engine }: { engine: Engine }) {
@@ -22,7 +27,11 @@ export function App({ engine }: { engine: Engine }) {
   const clearPattern = useApp((s) => s.clearPattern);
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [mapping, setMapping] = useState(false);
   const { name, dirty, newProject, openProject, saveProject, saveProjectAs } = useDocument(engine);
+  const { recording, countIn, toggleRecord } = useRecorder(engine);
+  const layout = useKeyboardLayout();
+  useDrumKeys(engine);
 
   // Every state change is sent to the engine, so edits are heard while playing.
   useEffect(() => {
@@ -34,16 +43,17 @@ export function App({ engine }: { engine: Engine }) {
   useEffect(() => engine.onPlayingChange(setPlaying), [engine]);
   useEffect(() => () => engine.stop(), [engine]);
 
-  // Switching between pattern and song restarts playback from the top.
+  // Switching between pattern and song restarts playback from the top
+  // (not when recording starts: the recorder starts playback itself, with its count-in).
   const previousMode = useRef(playMode);
   useEffect(() => {
     if (previousMode.current === playMode) return;
     previousMode.current = playMode;
-    if (engine.playing) {
+    if (engine.playing && !store.getState().take) {
       engine.stop();
       void engine.play();
     }
-  }, [engine, playMode]);
+  }, [engine, store, playMode]);
 
   const togglePlay = useCallback(() => {
     if (engine.playing) engine.stop();
@@ -62,8 +72,8 @@ export function App({ engine }: { engine: Engine }) {
   );
 
   const shortcuts = useMemo(
-    () => ({ ...fileActions, togglePlay, undo, redo }),
-    [fileActions, togglePlay, undo, redo],
+    () => ({ ...fileActions, togglePlay, toggleRecord, undo, redo }),
+    [fileActions, togglePlay, toggleRecord, undo, redo],
   );
   useShortcuts(shortcuts);
 
@@ -83,7 +93,13 @@ export function App({ engine }: { engine: Engine }) {
               {t('transport.clear')}
             </button>
           </div>
-          <Grid engine={engine} />
+          <InputBar
+            recording={recording}
+            countIn={countIn}
+            onToggleRecord={toggleRecord}
+            onOpenMapping={() => setMapping(true)}
+          />
+          <Grid engine={engine} layout={layout} />
           <footer className="editor-footer">
             <div className="legend">
               <span>
@@ -106,6 +122,7 @@ export function App({ engine }: { engine: Engine }) {
       </div>
       <SongTimeline engine={engine} />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {mapping && <KeyMappingDialog layout={layout} onClose={() => setMapping(false)} />}
     </div>
   );
 }

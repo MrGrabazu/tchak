@@ -7,17 +7,24 @@ import {
   cycleHit,
   deletePattern,
   duplicatePattern,
+  gridCells,
   hitInCell,
   moveElement,
   moveSection,
+  patternLength,
+  placeLiveHit,
+  recordHit,
   removeSection,
   renamePattern,
+  resetElementKeys,
   resizePattern,
+  setElementKey,
   setElementVisible,
   setHit,
   setSectionRepeat,
   showAllElements,
   tempoFromDisplay,
+  tickToCell,
   type Pattern,
   type Project,
   type TimeSignature,
@@ -31,6 +38,27 @@ export const BARS_RANGE = { min: 1, max: 16 } as const;
 
 /** What the play button plays: the pattern being edited (looped), or the song. */
 export type PlayMode = 'pattern' | 'song';
+
+/** Live recording: add to the pattern, or replace the elements played. */
+export type RecordMode = 'replace' | 'overdub';
+
+export interface RecordSettings {
+  /** Quantize grid, in cells per quarter note; 'grid' = the pattern's grid. */
+  division: number | 'grid';
+  /** 0 = keep the timing as played, 100 = snap to the grid. */
+  strength: number;
+  mode: RecordMode;
+  /** One bar of metronome before recording starts. */
+  countIn: boolean;
+}
+
+/** A recording in progress. Each pass of the loop is one undo step. */
+export interface Take {
+  id: number;
+  patternId: string;
+  /** Passes that recorded something, in order, with the elements played in each. */
+  passes: { index: number; elements: string[] }[];
+}
 
 export interface AppState {
   /** The project, with undo/redo. */
@@ -51,6 +79,16 @@ export interface AppState {
   songLoop: boolean;
   muted: string[];
   solo: string[];
+
+  // Keyboard input: not part of the project, not undoable.
+  /** Step input: drum keys place hits at the cursor. */
+  stepMode: boolean;
+  /** Cursor cell (see `stepCell`, which keeps it inside the pattern). */
+  stepCursor: number;
+  /** Step input moves the cursor one cell after each stroke. */
+  autoAdvance: boolean;
+  recordSettings: RecordSettings;
+  take: Take | null;
 
   // ---------- grid ----------
   /**
@@ -99,6 +137,34 @@ export interface AppState {
   setPlayMode: (mode: PlayMode) => void;
   setSongLoop: (loop: boolean) => void;
 
+  // ---------- keyboard mapping ----------
+  setElementKey: (elementId: string, code: string | null) => void;
+  resetElementKeys: () => void;
+
+  // ---------- step input ----------
+  setStepMode: (on: boolean) => void;
+  setAutoAdvance: (on: boolean) => void;
+  setStepCursor: (cell: number) => void;
+  /** Moves the cursor by `delta` cells, wrapping around the pattern. */
+  moveStepCursor: (delta: number) => void;
+  /** Places a hit of `element` at the cursor. */
+  stepHit: (element: string, velocity: Velocity) => void;
+  /** Removes every hit in the cursor's cell. */
+  clearStep: () => void;
+
+  // ---------- live recording ----------
+  setRecordSettings: (settings: Partial<RecordSettings>) => void;
+  /** Starts a take on the current pattern (and switches to pattern playback). */
+  startTake: () => void;
+  endTake: () => void;
+  /**
+   * Records a hit heard at `absTick` on the looping timeline. Returns false when it was not
+   * recorded (no take, or played during the count-in).
+   */
+  recordHit: (element: string, absTick: number, velocity: Velocity) => boolean;
+  /** Takes back what the last pass recorded. */
+  undoLastPass: () => void;
+
   // ---------- document ----------
   /** Replaces the project (new or opened file): clears the undo history and listening state. */
   loadProject: (project: Project, filePath: string | null) => void;
@@ -136,11 +202,27 @@ export function songSequence(project: Project): SequenceItem[] {
   });
 }
 
+/** Cursor cell of step input, inside the current pattern. */
+export function stepCell(state: Pick<AppState, 'history' | 'currentPatternId' | 'stepCursor'>) {
+  const cells = gridCells(currentPattern(state));
+  return ((state.stepCursor % cells) + cells) % cells;
+}
+
+/** Pattern being recorded, or null. */
+export function takePattern(state: Pick<AppState, 'history' | 'take'>): Pattern | null {
+  const { take } = state;
+  return (take && state.history.present.patterns.find((p) => p.id === take.patternId)) ?? null;
+}
+
 export function playbackSnapshot(state: AppState): PlaybackSnapshot {
   const project = state.history.present;
-  const song = state.playMode === 'song';
+  // While recording, the recorded pattern loops, whatever is selected.
+  const recorded = takePattern(state);
+  const song = state.playMode === 'song' && !recorded;
   return {
-    sequence: song ? songSequence(project) : [{ pattern: currentPattern(state), repeat: 1 }],
+    sequence: song
+      ? songSequence(project)
+      : [{ pattern: recorded ?? currentPattern(state), repeat: 1 }],
     loop: song ? state.songLoop : true,
     kit: project.kit,
     tempo: project.tempo,
@@ -155,6 +237,8 @@ export function playbackSnapshot(state: AppState): PlaybackSnapshot {
 
 const clamp = (value: number, { min, max }: { min: number; max: number }) =>
   Math.min(max, Math.max(min, value));
+
+let takeCounter = 0;
 
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -193,6 +277,11 @@ export function createAppStore(project: Project) {
       songLoop: false,
       muted: [],
       solo: [],
+      stepMode: false,
+      stepCursor: 0,
+      autoAdvance: true,
+      recordSettings: { division: 'grid', strength: 100, mode: 'replace', countIn: true },
+      take: null,
 
       clickCell: (element, cell, level) => {
         const pattern = currentPattern(get());
@@ -271,6 +360,90 @@ export function createAppStore(project: Project) {
       setPlayMode: (playMode) => set({ playMode }),
       setSongLoop: (songLoop) => set({ songLoop }),
 
+      setElementKey: (elementId, code) => updateProject((p) => setElementKey(p, elementId, code)),
+      resetElementKeys: () => updateProject(resetElementKeys),
+
+      setStepMode: (stepMode) => set({ stepMode }),
+      setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
+      setStepCursor: (stepCursor) => set({ stepCursor }),
+      moveStepCursor: (delta) => set((s) => ({ stepCursor: stepCell(s) + delta })),
+
+      stepHit: (element, velocity) => {
+        const pattern = currentPattern(get());
+        const cell = stepCell(get());
+        const existing = hitInCell(pattern, element, cell);
+        const tick = existing?.tick ?? cellToTick(cell, pattern.gridDivision);
+        updatePattern((p) => setHit(p, element, tick, velocity));
+      },
+
+      clearStep: () => {
+        const cell = stepCell(get());
+        updatePattern((p) => {
+          const hits = p.hits.filter((h) => tickToCell(h.tick, p.gridDivision) !== cell);
+          return hits.length === p.hits.length ? p : { ...p, hits };
+        });
+      },
+
+      setRecordSettings: (settings) =>
+        set((s) => ({ recordSettings: { ...s.recordSettings, ...settings } })),
+
+      startTake: () => {
+        if (get().take) return;
+        takeCounter += 1;
+        set({
+          take: { id: takeCounter, patternId: currentPattern(get()).id, passes: [] },
+          playMode: 'pattern',
+        });
+      },
+
+      endTake: () => set({ take: null }),
+
+      recordHit: (element, absTick, velocity) => {
+        const s = get();
+        const { take, recordSettings: settings } = s;
+        const pattern = takePattern(s);
+        if (!take || !pattern) return false;
+        const division = settings.division === 'grid' ? pattern.gridDivision : settings.division;
+        const place = placeLiveHit(
+          absTick,
+          patternLength(pattern),
+          division,
+          settings.strength / 100,
+        );
+        if (!place) return false;
+
+        const last = take.passes.at(-1);
+        const earlier = last?.index === place.pass ? take.passes.slice(0, -1) : take.passes;
+        const current = last?.index === place.pass ? last : { index: place.pass, elements: [] };
+        // Replace mode: the first time an element is played in the take, its hits go.
+        const firstInTake = ![...earlier, current].some((p) => p.elements.includes(element));
+        const replace = settings.mode === 'replace' && firstInTake;
+
+        updateProject(
+          (p) => ({
+            ...p,
+            patterns: p.patterns.map((x) =>
+              x.id === pattern.id ? recordHit(x, element, place.tick, velocity, replace) : x,
+            ),
+          }),
+          `take:${take.id}:${place.pass}`,
+        );
+        const elements = current.elements.includes(element)
+          ? current.elements
+          : [...current.elements, element];
+        set({ take: { ...take, passes: [...earlier, { index: place.pass, elements }] } });
+        return true;
+      },
+
+      undoLastPass: () => {
+        const { take } = get();
+        if (!take || take.passes.length === 0) return;
+        set((s) => ({
+          take: { ...take, passes: take.passes.slice(0, -1) },
+          history: undo(s.history),
+        }));
+      },
+
       loadProject: (next, filePath) =>
         set({
           history: initHistory(next),
@@ -279,6 +452,8 @@ export function createAppStore(project: Project) {
           savedProject: next,
           muted: [],
           solo: [],
+          stepCursor: 0,
+          take: null,
         }),
 
       markSaved: (filePath, saved) => set({ filePath, savedProject: saved }),

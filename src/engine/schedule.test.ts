@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createPattern, createProject, PPQ, setHit, type Pattern } from '../model';
-import { collectEvents, isAudible, layout, locate } from './schedule';
+import {
+  collectEvents,
+  countInBeat,
+  countInEvents,
+  countInLength,
+  isAudible,
+  layout,
+  locate,
+} from './schedule';
 import type { PlaybackSnapshot } from './types';
 
 const BAR = 4 * PPQ;
@@ -32,6 +40,36 @@ function snapshot(overrides: Partial<PlaybackSnapshot> = {}): PlaybackSnapshot {
 
 const hitTicks = (s: PlaybackSnapshot, from: number, to: number) =>
   collectEvents(s, from, to).map((e) => e.tick);
+
+describe('count-in', () => {
+  it('lasts whole bars of the first pattern', () => {
+    expect(countInLength(snapshot(), 1)).toBe(BAR);
+    expect(countInLength(snapshot(), 0)).toBe(0);
+    const sixEight = { pattern: createPattern({ timeSignature: [6, 8] }), repeat: 1 };
+    expect(countInLength(snapshot({ sequence: [sixEight] }), 2)).toBe(2 * 3 * PPQ);
+  });
+
+  it('clicks every beat before tick 0, even with the metronome off', () => {
+    expect(countInEvents(snapshot(), 1, -BAR, 0)).toEqual([
+      { kind: 'click', tick: -BAR, level: 'strong' },
+      { kind: 'click', tick: -3 * PPQ, level: 'weak' },
+      { kind: 'click', tick: -2 * PPQ, level: 'weak' },
+      { kind: 'click', tick: -PPQ, level: 'weak' },
+    ]);
+  });
+
+  it('returns only the clicks in range', () => {
+    expect(countInEvents(snapshot(), 1, -2 * PPQ, 0).map((e) => e.tick)).toEqual([-2 * PPQ, -PPQ]);
+  });
+
+  it('tells which beat is being counted', () => {
+    const s = snapshot();
+    expect(countInBeat(s, 1, -BAR)).toEqual({ beat: 1, beats: 4 });
+    expect(countInBeat(s, 1, -10)).toEqual({ beat: 4, beats: 4 });
+    expect(countInBeat(s, 1, 0)).toBeNull();
+    expect(countInBeat(s, 1, -BAR - 1)).toBeNull();
+  });
+});
 
 describe('collectEvents — one looping pattern', () => {
   it('returns the hits in range with MIDI velocities', () => {

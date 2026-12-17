@@ -14,10 +14,12 @@ import {
   type Hit,
   type Pattern,
 } from '../model';
-import { currentPattern } from '../store/appStore';
+import { keyLabel } from '../input/keys';
+import { currentPattern, stepCell } from '../store/appStore';
 import { useApp } from '../store/context';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { DRAG, elementName } from './labels';
+import { onPad } from './padEvents';
 
 interface ColumnInfo {
   /** Beat number shown in the header, if this cell starts a beat. */
@@ -70,15 +72,50 @@ function hitsByCell(pattern: Pattern, cellCount: number): Map<string, Hit> {
   return map;
 }
 
-export function Grid({ engine }: { engine: Engine }) {
+/** How long a row stays lit after a drum key, in milliseconds. */
+const PAD_FLASH = 120;
+
+export function Grid({
+  engine,
+  layout,
+}: {
+  engine: Engine;
+  layout: ReadonlyMap<string, string> | null;
+}) {
   const { t } = useI18n();
   const pattern = useApp(currentPattern);
   const kit = useApp((s) => s.history.present.kit);
   const velocities = useApp((s) => s.history.present.velocities);
   const muted = useApp((s) => s.muted);
   const solo = useApp((s) => s.solo);
+  const stepMode = useApp((s) => s.stepMode);
+  const cursor = useApp(stepCell);
   const actions = useApp((s) => s);
   const { clickCell } = actions;
+
+  // Rows struck from the keyboard light up briefly.
+  const [struck, setStruck] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const unsubscribe = onPad((id) => {
+      setStruck((s) => new Set(s).add(id));
+      clearTimeout(timers.get(id));
+      timers.set(
+        id,
+        setTimeout(() => {
+          setStruck((s) => {
+            const next = new Set(s);
+            next.delete(id);
+            return next;
+          });
+        }, PAD_FLASH),
+      );
+    });
+    return () => {
+      unsubscribe();
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  }, []);
 
   const step = gridStep(pattern.gridDivision);
   const cols = useMemo(() => columns(pattern), [pattern]);
@@ -148,6 +185,7 @@ export function Grid({ engine }: { engine: Engine }) {
   const onCellDown = (e: MouseEvent, element: string, cell: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (stepMode) actions.setStepCursor(cell);
     const level = e.shiftKey ? 'accent' : e.altKey ? 'ghost' : undefined;
     const velocity = clickCell(element, cell, level);
     if (velocity !== null) engine.preview(element, velocity);
@@ -159,6 +197,7 @@ export function Grid({ engine }: { engine: Engine }) {
       c?.barStart ? 'bar-start' : '',
       c?.accent ? 'accent-col' : '',
       cell === playCell ? 'playing' : '',
+      stepMode && cell === cursor ? 'step-cursor' : '',
     ].join(' ');
   };
 
@@ -185,6 +224,7 @@ export function Grid({ engine }: { engine: Engine }) {
                 'row-label',
                 isAudible({ muted, solo }, element.id) ? '' : 'silent',
                 dropTarget === element.id ? 'drop-target' : '',
+                struck.has(element.id) ? 'struck' : '',
               ].join(' ')}
               title={t('rows.menuHint')}
               draggable
@@ -205,6 +245,7 @@ export function Grid({ engine }: { engine: Engine }) {
               }}
             >
               <span className="row-name">{elementName(element, t)}</span>
+              {element.key && <kbd className="row-key">{keyLabel(element.key, layout)}</kbd>}
               <button
                 className={`row-toggle ${muted.includes(element.id) ? 'on mute' : ''}`}
                 title={t('rows.mute')}

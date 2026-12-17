@@ -1,5 +1,6 @@
+import { DEFAULT_KIT } from './kit';
 import { createPattern } from './project';
-import type { Pattern, Project, SongSection } from './types';
+import type { KitElement, Pattern, Project, SongSection } from './types';
 
 /**
  * Pure operations on the song timeline, the pattern list and the kit rows.
@@ -96,6 +97,39 @@ export function showAllElements(project: Project): Project {
 
 export function moveElement(project: Project, from: number, to: number): Project {
   return { ...project, kit: moveItem(project.kit, from, to) };
+}
+
+/**
+ * Maps a physical key (`KeyboardEvent.code`) to an element; `null` removes its key.
+ * A key plays one element only: any other element using it loses it.
+ */
+export function setElementKey(project: Project, elementId: string, code: string | null): Project {
+  if (!project.kit.some((e) => e.id === elementId)) return project;
+  const kit = project.kit.map((e) => {
+    if (e.id === elementId) return withKey(e, code);
+    return code !== null && e.key === code ? withKey(e, null) : e;
+  });
+  return { ...project, kit };
+}
+
+/** Default keys for the built-in elements. Other elements keep theirs if no default uses it. */
+export function resetElementKeys(project: Project): Project {
+  const defaults = new Map(DEFAULT_KIT.map((e) => [e.id, e.key ?? null]));
+  const defaultCodes = new Set(DEFAULT_KIT.map((e) => e.key));
+  const kit = project.kit.map((e) => {
+    if (defaults.has(e.id)) return withKey(e, defaults.get(e.id) ?? null);
+    return e.key !== undefined && defaultCodes.has(e.key) ? withKey(e, null) : e;
+  });
+  return { ...project, kit };
+}
+
+function withKey(element: KitElement, code: string | null): KitElement {
+  if (code === null) {
+    const rest = { ...element };
+    delete rest.key;
+    return rest;
+  }
+  return { ...element, key: code };
 }
 
 /** Name for a new pattern that does not clash with existing ones: "Pattern 2", "Pattern 3"… */
