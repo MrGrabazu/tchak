@@ -18,6 +18,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const songExportable = canExport(project, { kind: 'song' });
   const [content, setContent] = useState<'song' | 'pattern'>(songExportable ? 'song' : 'pattern');
   const [withSwing, setWithSwing] = useState(true);
+  const [humanize, setHumanize] = useState(false);
+  const [timingMs, setTimingMs] = useState(5);
+  const [velocityRange, setVelocityRange] = useState(8);
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
@@ -29,6 +32,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         scope,
         swing: withSwing && project.swing > 0,
         drumTrackName: t('export.drumTrack'),
+        humanize: humanize ? { timingMs, velocity: velocityRange } : undefined,
       },
     );
     const fileName = content === 'song' ? name : `${name} - ${pattern.name}`;
@@ -106,6 +110,44 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             <p className="hint">{t('export.swingHint')}</p>
           </div>
         )}
+
+        <div className="dialog-option">
+          <label className="choice">
+            <input
+              type="checkbox"
+              checked={humanize}
+              onChange={(e) => setHumanize(e.target.checked)}
+            />
+            {t('export.humanize')}
+          </label>
+          <p className="hint">{t('export.humanizeHint')}</p>
+          {humanize && (
+            <div className="humanize-fields">
+              <label className="field">
+                {t('export.humanizeTiming')}
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  value={timingMs}
+                  onChange={(e) => setTimingMs(Number(e.target.value))}
+                />
+                <span className="value">{timingMs}</span>
+              </label>
+              <label className="field">
+                {t('export.humanizeVelocity')}
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  value={velocityRange}
+                  onChange={(e) => setVelocityRange(Number(e.target.value))}
+                />
+                <span className="value">{velocityRange}</span>
+              </label>
+            </div>
+          )}
+        </div>
 
         <p className="hint">{t('export.notes')}</p>
 

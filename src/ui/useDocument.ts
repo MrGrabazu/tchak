@@ -11,11 +11,15 @@ import {
 import {
   askUnsavedChanges,
   guardWindowClose,
+  onOpenFileRequest,
   openTextFile,
+  readTextFile,
   saveFile,
   setWindowTitle,
   showError,
+  startupFile,
   type FileType,
+  type OpenedFile,
 } from '../platform/files';
 import { baseName, safeFileName } from '../platform/paths';
 import { isDirty, type AppState } from '../store/appStore';
@@ -116,26 +120,44 @@ export function useDocument(engine: Engine) {
     [exclusive, confirmDiscard, engine, store, t],
   );
 
-  const openProject = useMemo(
-    () =>
-      exclusive(async () => {
-        if (!(await confirmDiscard())) return;
-        try {
-          const file = await openTextFile(projectType);
-          if (!file) return;
-          const project = parseProject(file.text);
-          engine.stop();
-          store.getState().loadProject(project, file.path);
-        } catch (e) {
-          const text =
-            e instanceof TchakFileError
-              ? t(`fileError.${e.code}`)
-              : t('file.systemError', { error: errorText(e) });
-          await showError(t('file.openErrorTitle'), text);
-        }
-      }),
-    [exclusive, confirmDiscard, engine, store, projectType, t],
+  /** Replaces the project with a file, after the unsaved-changes question. */
+  const loadFile = useCallback(
+    async (getFile: () => Promise<OpenedFile | null>) => {
+      if (!(await confirmDiscard())) return;
+      try {
+        const file = await getFile();
+        if (!file) return;
+        const project = parseProject(file.text);
+        engine.stop();
+        store.getState().loadProject(project, file.path);
+      } catch (e) {
+        const text =
+          e instanceof TchakFileError
+            ? t(`fileError.${e.code}`)
+            : t('file.systemError', { error: errorText(e) });
+        await showError(t('file.openErrorTitle'), text);
+      }
+    },
+    [confirmDiscard, engine, store, t],
   );
+
+  const openProject = useMemo(
+    () => exclusive(() => loadFile(() => openTextFile(projectType))),
+    [exclusive, loadFile, projectType],
+  );
+
+  // A project double-clicked in Explorer: at launch, or while the app is running.
+  const openPath = useCallback(
+    (path: string) => void exclusive(() => loadFile(() => readTextFile(path)))(),
+    [exclusive, loadFile],
+  );
+  const startupChecked = useRef(false);
+  useEffect(() => {
+    if (startupChecked.current) return;
+    startupChecked.current = true;
+    void startupFile().then((path) => path && openPath(path));
+  }, [openPath]);
+  useEffect(() => onOpenFileRequest(openPath), [openPath]);
 
   const saveProject = useMemo(() => exclusive(() => save(false)), [exclusive, save]);
   const saveProjectAs = useMemo(() => exclusive(() => save(true)), [exclusive, save]);

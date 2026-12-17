@@ -16,10 +16,21 @@ export interface ShortcutActions extends FileActions {
   toggleRecord: () => void;
   undo: () => void;
   redo: () => void;
+  copyBars: () => void;
+  cutBars: () => void;
+  pasteBars: () => void;
+  selectAllBars: () => void;
+  /** Delete key outside step input: clears the selected bars. */
+  deleteSelection: () => void;
+  clearSelection: () => void;
 }
 
 /** Ctrl + letter → action. */
-const FILE_SHORTCUTS: Record<string, (a: ShortcutActions, shift: boolean) => void> = {
+const CTRL_SHORTCUTS: Record<string, (a: ShortcutActions, shift: boolean) => void> = {
+  c: (a) => a.copyBars(),
+  x: (a) => a.cutBars(),
+  v: (a) => a.pasteBars(),
+  a: (a) => a.selectAllBars(),
   n: (a) => a.newProject(),
   o: (a) => a.openProject(),
   s: (a, shift) => (shift ? a.saveProjectAs() : a.saveProject()),
@@ -40,7 +51,8 @@ export function useShortcuts(actions: ShortcutActions) {
       if (isTextField(e.target)) return;
       const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
       const letter = e.key.toLowerCase();
-      const fileShortcut = ctrl ? FILE_SHORTCUTS[letter] : undefined;
+      const ctrlShortcut = ctrl ? CTRL_SHORTCUTS[letter] : undefined;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
 
       if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         // Also stops a focused button from being "clicked" by the space bar.
@@ -52,10 +64,14 @@ export function useShortcuts(actions: ShortcutActions) {
       } else if (ctrl && (letter === 'y' || (letter === 'z' && e.shiftKey))) {
         e.preventDefault();
         actions.redo();
-      } else if (fileShortcut) {
-        // Also stops the webview's own Ctrl+S / Ctrl+O / Ctrl+N.
+      } else if (ctrlShortcut) {
+        // Also stops the webview's own Ctrl+S / Ctrl+O / Ctrl+N / Ctrl+A.
         e.preventDefault();
-        if (!e.repeat) fileShortcut(actions, e.shiftKey);
+        if (!e.repeat) ctrlShortcut(actions, e.shiftKey);
+      } else if (plain && e.code === 'Delete') {
+        actions.deleteSelection();
+      } else if (plain && e.code === 'Escape') {
+        actions.clearSelection();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {

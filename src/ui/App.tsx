@@ -9,6 +9,7 @@ import { Grid } from './Grid';
 import { InputBar } from './InputBar';
 import { KeyMappingDialog } from './KeyMappingDialog';
 import { PatternList } from './PatternList';
+import { SelectionBar } from './SelectionBar';
 import { SongTimeline } from './SongTimeline';
 import { Transport } from './Transport';
 import { useDocument } from './useDocument';
@@ -71,10 +72,25 @@ export function App({ engine }: { engine: Engine }) {
     [newProject, openProject, saveProject, saveProjectAs],
   );
 
-  const shortcuts = useMemo(
-    () => ({ ...fileActions, togglePlay, toggleRecord, undo, redo }),
-    [fileActions, togglePlay, toggleRecord, undo, redo],
-  );
+  const shortcuts = useMemo(() => {
+    const s = store.getState();
+    return {
+      ...fileActions,
+      togglePlay,
+      toggleRecord,
+      undo,
+      redo,
+      copyBars: s.copyBars,
+      cutBars: s.cutBars,
+      pasteBars: s.pasteBars,
+      selectAllBars: s.selectAllBars,
+      clearSelection: s.clearSelection,
+      // In step input, Delete clears the cursor's cell instead (see useDrumKeys).
+      deleteSelection: () => {
+        if (!store.getState().stepMode) store.getState().clearBars();
+      },
+    };
+  }, [store, fileActions, togglePlay, toggleRecord, undo, redo]);
   useShortcuts(shortcuts);
 
   return (
@@ -92,6 +108,7 @@ export function App({ engine }: { engine: Engine }) {
             <button className="text-button" onClick={clearPattern}>
               {t('transport.clear')}
             </button>
+            <SelectionBar />
           </div>
           <InputBar
             recording={recording}

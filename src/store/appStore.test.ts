@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, findHit, PPQ, setHit } from '../model';
-import { createAppStore, currentPattern, isDirty, playbackSnapshot, stepCell } from './appStore';
+import {
+  barSelection,
+  createAppStore,
+  currentPattern,
+  isDirty,
+  playbackSnapshot,
+  stepCell,
+} from './appStore';
 
 function setup() {
   const store = createAppStore(createProject());
@@ -349,6 +356,100 @@ describe('live recording', () => {
     const { state } = recording();
     state().endTake();
     expect(state().recordHit('snare', PPQ, 'normal')).toBe(false);
+  });
+});
+
+describe('bars', () => {
+  const BAR = 4 * PPQ;
+
+  /** A 4-bar pattern with the kick on beat 1 of bar 1 and the snare on beat 2 of bar 2. */
+  function fourBars() {
+    const s = setup();
+    s.state().setBars(4);
+    s.state().clickCell('kick', 0);
+    s.state().clickCell('snare', 16 + 4);
+    return s;
+  }
+
+  it('selects bars, in any order, inside the pattern', () => {
+    const { state } = fourBars();
+    state().selectBars(2);
+    expect(barSelection(state())).toEqual({ from: 2, to: 2 });
+    state().extendSelection(0);
+    expect(barSelection(state())).toEqual({ from: 0, to: 2 });
+    state().selectAllBars();
+    expect(barSelection(state())).toEqual({ from: 0, to: 3 });
+    state().setBars(2);
+    expect(barSelection(state())).toEqual({ from: 0, to: 1 });
+  });
+
+  it('forgets the selection of another pattern', () => {
+    const { state } = fourBars();
+    state().selectBars(1);
+    state().addPattern('Other');
+    expect(barSelection(state())).toBeNull();
+  });
+
+  it('copies and pastes bars (undoable)', () => {
+    const { state, pattern } = fourBars();
+    state().selectBars(0, 1);
+    state().copyBars();
+    state().selectBars(2);
+    state().pasteBars();
+    expect(pattern().hits.map((h) => [h.element, h.tick])).toEqual([
+      ['kick', 0],
+      ['snare', BAR + PPQ],
+      ['kick', 2 * BAR],
+      ['snare', 3 * BAR + PPQ],
+    ]);
+    expect(barSelection(state())).toEqual({ from: 2, to: 3 });
+    state().undo();
+    expect(pattern().hits).toHaveLength(2);
+  });
+
+  it('pastes into another pattern', () => {
+    const { state, pattern } = fourBars();
+    state().selectBars(1);
+    state().copyBars();
+    state().addPattern('Fill');
+    state().pasteBars();
+    expect(pattern().hits).toEqual([{ element: 'snare', tick: PPQ, velocity: 'normal' }]);
+  });
+
+  it('cuts and clears bars', () => {
+    const { state, pattern } = fourBars();
+    state().selectBars(1);
+    state().cutBars();
+    expect(pattern().hits.map((h) => h.element)).toEqual(['kick']);
+    state().selectBars(0);
+    state().clearBars();
+    expect(pattern().hits).toEqual([]);
+    state().selectBars(3);
+    state().pasteBars();
+    expect(pattern().hits).toEqual([{ element: 'snare', tick: 3 * BAR + PPQ, velocity: 'normal' }]);
+  });
+
+  it('loops the selected bars in pattern playback', () => {
+    const { state } = fourBars();
+    state().selectBars(1, 2);
+    expect(playbackSnapshot(state()).sequence[0]!.pattern.bars).toBe(4);
+    state().setLoopSelection(true);
+    const [item] = playbackSnapshot(state()).sequence;
+    expect(item!.pattern.bars).toBe(2);
+    expect(item!.offset).toBe(BAR);
+    expect(item!.pattern.hits).toEqual([{ element: 'snare', tick: PPQ, velocity: 'normal' }]);
+  });
+});
+
+describe('starter grooves', () => {
+  it('adds a groove pattern with a free name, and selects it', () => {
+    const { state, pattern } = setup();
+    state().addGroovePattern('funk', 'Funk');
+    state().addGroovePattern('funk', 'Funk');
+    expect(pattern().name).toBe('Funk 2');
+    expect(pattern().hits.length).toBeGreaterThan(0);
+    state().undo();
+    expect(state().history.present.patterns.map((p) => p.name)).toContain('Funk');
   });
 });
 

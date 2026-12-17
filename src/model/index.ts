@@ -8,3 +8,4 @@ export * from './swing';
 export * from './grooves';
 export * from './song';
 export * from './record';
+export * from './bars';

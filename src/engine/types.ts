@@ -4,6 +4,12 @@ import type { KitElement, Pattern, Tick, Velocity, VelocityMap } from '../model'
 export interface SequenceItem {
   pattern: Pattern;
   repeat: number;
+  /**
+   * When `pattern` is a slice of a longer pattern (looping a selection of bars): where the
+   * slice starts in the original. Added to the reported position, so the playhead shows in
+   * the right place.
+   */
+  offset?: Tick;
 }
 
 /** Everything the engine needs to play. Replaced as a whole on every change. */

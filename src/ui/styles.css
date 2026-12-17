@@ -285,6 +285,36 @@ select,
   color: var(--acc);
 }
 
+/* Bar ruler: one button per bar, above the beat numbers. */
+.bar-ruler {
+  margin-right: 2px;
+  margin-bottom: 2px;
+  padding: 1px 0 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mute);
+  font:
+    11px ui-monospace,
+    monospace;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bar-ruler:hover {
+  background: var(--panel2);
+  color: var(--txt);
+}
+
+.bar-ruler.selected {
+  background: #3b4a6b;
+  color: var(--txt);
+}
+
+.cell.in-selection {
+  background-image: linear-gradient(#5a7bc433, #5a7bc433);
+}
+
 /* Step input cursor: a column outlined in the accent colour. */
 .cell.step-cursor {
   box-shadow: inset 0 0 0 2px var(--acc);
@@ -723,6 +753,42 @@ h2 {
   color: var(--mute);
   font: inherit;
   font-size: 11px;
+}
+
+/* ---------- bar selection ---------- */
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.selection-bar .hint {
+  margin: 0;
+}
+
+.selection-bar.active strong {
+  color: #a9bdf0;
+}
+
+.selection-bar .text-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sidebar-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.humanize-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 6px 0 0 24px;
 }
 
 /* ---------- keyboard input bar ---------- */

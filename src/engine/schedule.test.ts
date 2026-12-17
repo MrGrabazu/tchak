@@ -207,6 +207,11 @@ describe('locate', () => {
       loop,
     });
 
+  it('reports positions in the original pattern when playing a slice of it', () => {
+    const slice = snapshot({ sequence: [{ pattern: verse, repeat: 1, offset: 2 * BAR }] });
+    expect(locate(slice, PPQ)?.patternTick).toBe(2 * BAR + PPQ);
+  });
+
   it('finds the section, repeat and position inside the pattern', () => {
     expect(locate(s(false), BAR + 100)).toEqual({
       sectionIndex: 0,

@@ -6,6 +6,7 @@
  * downloads, so the web version stays usable for development.
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { withExtension } from './paths';
@@ -34,6 +35,36 @@ export async function openTextFile(type: FileType): Promise<OpenedFile | null> {
   }
   const file = await pickBrowserFile(type);
   return file && { path: null, name: file.name, text: await file.text() };
+}
+
+/** Reads a file whose path is already known (double-click in Explorer). */
+export async function readTextFile(path: string): Promise<OpenedFile> {
+  const text = await invoke<string>('read_text_file', { path });
+  return { path, name: path.split(/[\\/]/).pop() ?? path, text };
+}
+
+/** Project file the app was launched with (double-click on a `.tchak`), if any. */
+export async function startupFile(): Promise<string | null> {
+  if (!isTauri()) return null;
+  return (await invoke<string | null>('startup_file')) ?? null;
+}
+
+/**
+ * Calls `open` when a project is double-clicked while the app is already running (the second
+ * launch hands the file over to this window). Returns a function that stops listening.
+ */
+export function onOpenFileRequest(open: (path: string) => void): () => void {
+  if (!isTauri()) return () => {};
+  let removed = false;
+  let unlisten: (() => void) | undefined;
+  void listen<string>('open-file', (event) => open(event.payload)).then((fn) => {
+    if (removed) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    removed = true;
+    unlisten?.();
+  };
 }
 
 function pickBrowserFile(type: FileType): Promise<File | null> {

@@ -3,8 +3,18 @@ import type { MetronomeSettings, PlaybackSnapshot, SequenceItem } from '../engin
 import {
   addPattern,
   addSection,
+  barRange,
   cellToTick,
+  clearRange,
+  copyRange,
   cycleHit,
+  grooveById,
+  groovePattern,
+  pasteClip,
+  slicePattern,
+  ticksPerBar,
+  uniqueName,
+  type BarClip,
   deletePattern,
   duplicatePattern,
   gridCells,
@@ -90,6 +100,13 @@ export interface AppState {
   recordSettings: RecordSettings;
   take: Take | null;
 
+  // Bar selection and clipboard: not part of the project, not undoable.
+  /** Selected bars (0-based, inclusive) of a pattern; see `barSelection`. */
+  selection: { patternId: string; from: number; to: number } | null;
+  /** Pattern playback loops the selected bars only. */
+  loopSelection: boolean;
+  clipboard: BarClip | null;
+
   // ---------- grid ----------
   /**
    * Mouse click on a grid cell: cycles normal → accent → ghost → empty.
@@ -136,6 +153,24 @@ export interface AppState {
   setMetronome: (settings: Partial<MetronomeSettings>) => void;
   setPlayMode: (mode: PlayMode) => void;
   setSongLoop: (loop: boolean) => void;
+
+  // ---------- bars ----------
+  /** Selects bars `from`…`to` of the current pattern (one bar when `to` is omitted). */
+  selectBars: (from: number, to?: number) => void;
+  /** Extends the selection to `bar` (Shift+click). */
+  extendSelection: (bar: number) => void;
+  selectAllBars: () => void;
+  clearSelection: () => void;
+  setLoopSelection: (on: boolean) => void;
+  copyBars: () => void;
+  cutBars: () => void;
+  /** Pastes the clipboard at the first selected bar (bar 1 without a selection). */
+  pasteBars: () => void;
+  /** Removes the hits of the selected bars. */
+  clearBars: () => void;
+
+  /** Adds a pattern playing a starter groove, and selects it. */
+  addGroovePattern: (grooveId: string, name: string) => void;
 
   // ---------- keyboard mapping ----------
   setElementKey: (elementId: string, code: string | null) => void;
@@ -208,10 +243,34 @@ export function stepCell(state: Pick<AppState, 'history' | 'currentPatternId' | 
   return ((state.stepCursor % cells) + cells) % cells;
 }
 
+/** Selected bars of the current pattern (inside it), or null. */
+export function barSelection(
+  state: Pick<AppState, 'history' | 'currentPatternId' | 'selection'>,
+): { from: number; to: number } | null {
+  const { selection } = state;
+  const pattern = currentPattern(state);
+  if (!selection || selection.patternId !== pattern.id) return null;
+  const from = Math.min(selection.from, selection.to);
+  const to = Math.min(Math.max(selection.from, selection.to), pattern.bars - 1);
+  return from <= to ? { from, to } : null;
+}
+
 /** Pattern being recorded, or null. */
 export function takePattern(state: Pick<AppState, 'history' | 'take'>): Pattern | null {
   const { take } = state;
   return (take && state.history.present.patterns.find((p) => p.id === take.patternId)) ?? null;
+}
+
+/** The current pattern as pattern playback plays it: whole, or only the looped selection. */
+function patternItem(state: AppState): SequenceItem {
+  const pattern = currentPattern(state);
+  const selected = state.loopSelection ? barSelection(state) : null;
+  if (!selected) return { pattern, repeat: 1 };
+  return {
+    pattern: slicePattern(pattern, selected.from, selected.to),
+    repeat: 1,
+    offset: barRange(pattern, selected.from, selected.to)[0],
+  };
 }
 
 export function playbackSnapshot(state: AppState): PlaybackSnapshot {
@@ -222,7 +281,7 @@ export function playbackSnapshot(state: AppState): PlaybackSnapshot {
   return {
     sequence: song
       ? songSequence(project)
-      : [{ pattern: recorded ?? currentPattern(state), repeat: 1 }],
+      : [recorded ? { pattern: recorded, repeat: 1 } : patternItem(state)],
     loop: song ? state.songLoop : true,
     kit: project.kit,
     tempo: project.tempo,
@@ -282,6 +341,9 @@ export function createAppStore(project: Project) {
       autoAdvance: true,
       recordSettings: { division: 'grid', strength: 100, mode: 'replace', countIn: true },
       take: null,
+      selection: null,
+      loopSelection: false,
+      clipboard: null,
 
       clickCell: (element, cell, level) => {
         const pattern = currentPattern(get());
@@ -359,6 +421,70 @@ export function createAppStore(project: Project) {
       setMetronome: (settings) => set((s) => ({ metronome: { ...s.metronome, ...settings } })),
       setPlayMode: (playMode) => set({ playMode }),
       setSongLoop: (songLoop) => set({ songLoop }),
+
+      selectBars: (from, to = from) =>
+        set({ selection: { patternId: currentPattern(get()).id, from, to } }),
+
+      extendSelection: (bar) => {
+        const anchor = get().selection;
+        const patternId = currentPattern(get()).id;
+        set({
+          selection:
+            anchor?.patternId === patternId
+              ? { ...anchor, to: bar }
+              : { patternId, from: bar, to: bar },
+        });
+      },
+
+      selectAllBars: () => {
+        const pattern = currentPattern(get());
+        set({ selection: { patternId: pattern.id, from: 0, to: pattern.bars - 1 } });
+      },
+
+      clearSelection: () => set({ selection: null }),
+      setLoopSelection: (loopSelection) => set({ loopSelection }),
+
+      copyBars: () => {
+        const selected = barSelection(get());
+        if (!selected) return;
+        const pattern = currentPattern(get());
+        const [start, end] = barRange(pattern, selected.from, selected.to);
+        set({ clipboard: copyRange(pattern, start, end) });
+      },
+
+      cutBars: () => {
+        get().copyBars();
+        get().clearBars();
+      },
+
+      pasteBars: () => {
+        const { clipboard } = get();
+        if (!clipboard) return;
+        const pattern = currentPattern(get());
+        const from = barSelection(get())?.from ?? 0;
+        const [start] = barRange(pattern, from, from);
+        updatePattern((p) => pasteClip(p, clipboard, start));
+        // Select what was pasted, ready to paste again after it.
+        const bars = Math.max(1, Math.round(clipboard.length / ticksPerBar(pattern.timeSignature)));
+        set({
+          selection: { patternId: pattern.id, from, to: Math.min(from + bars, pattern.bars) - 1 },
+        });
+      },
+
+      clearBars: () => {
+        const selected = barSelection(get());
+        if (!selected) return;
+        updatePattern((p) => clearRange(p, ...barRange(p, selected.from, selected.to)));
+      },
+
+      addGroovePattern: (grooveId, name) => {
+        const groove = grooveById(grooveId);
+        if (!groove) return;
+        addAndSelect((p) => ({
+          ...p,
+          patterns: [...p.patterns, groovePattern(groove, uniqueName(p, name))],
+        }));
+      },
 
       setElementKey: (elementId, code) => updateProject((p) => setElementKey(p, elementId, code)),
       resetElementKeys: () => updateProject(resetElementKeys),
@@ -454,6 +580,7 @@ export function createAppStore(project: Project) {
           solo: [],
           stepCursor: 0,
           take: null,
+          selection: null,
         }),
 
       markSaved: (filePath, saved) => set({ filePath, savedProject: saved }),

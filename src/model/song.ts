@@ -132,6 +132,15 @@ function withKey(element: KitElement, code: string | null): KitElement {
   return { ...element, key: code };
 }
 
+/** `name`, or "name 2", "name 3"… if a pattern already has it. */
+export function uniqueName(project: Project, name: string): string {
+  const taken = new Set(project.patterns.map((p) => p.name));
+  if (!taken.has(name)) return name;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
+  }
+}
+
 /** Name for a new pattern that does not clash with existing ones: "Pattern 2", "Pattern 3"… */
 export function uniquePatternName(project: Project, makeName: (n: number) => string): string {
   const taken = new Set(project.patterns.map((p) => p.name));

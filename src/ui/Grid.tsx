@@ -15,7 +15,7 @@ import {
   type Pattern,
 } from '../model';
 import { keyLabel } from '../input/keys';
-import { currentPattern, stepCell } from '../store/appStore';
+import { barSelection, currentPattern, stepCell } from '../store/appStore';
 import { useApp } from '../store/context';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { DRAG, elementName } from './labels';
@@ -27,6 +27,8 @@ interface ColumnInfo {
   barStart: boolean;
   /** Start of a beat (x/4) or of a group (x/8): shaded. */
   accent: boolean;
+  /** Bar the cell is in (0-based). */
+  bar: number;
 }
 
 function columns(pattern: Pattern): ColumnInfo[] {
@@ -52,6 +54,7 @@ function columns(pattern: Pattern): ColumnInfo[] {
       label: inBar % beat === 0 ? String(inBar / beat + 1) : '',
       barStart: inBar === 0 && cell > 0,
       accent: accentInBar.has(inBar),
+      bar: Math.floor((cell * step) / bar),
     };
   });
 }
@@ -119,6 +122,15 @@ export function Grid({
 
   const step = gridStep(pattern.gridDivision);
   const cols = useMemo(() => columns(pattern), [pattern]);
+  /** Number of cells in each bar, for the bar ruler. */
+  const barSpans = useMemo(() => {
+    const spans: number[] = [];
+    for (const c of cols) spans[c.bar] = (spans[c.bar] ?? 0) + 1;
+    return spans;
+  }, [cols]);
+  const selectedFrom = useApp((s) => barSelection(s)?.from ?? -1);
+  const selectedTo = useApp((s) => barSelection(s)?.to ?? -1);
+  const isSelected = (bar: number) => bar >= selectedFrom && bar <= selectedTo;
   const hits = useMemo(() => hitsByCell(pattern, cols.length), [pattern, cols.length]);
   const rows = kit.filter((e) => e.visible);
   const hiddenCount = kit.length - rows.length;
@@ -198,7 +210,14 @@ export function Grid({
       c?.accent ? 'accent-col' : '',
       cell === playCell ? 'playing' : '',
       stepMode && cell === cursor ? 'step-cursor' : '',
+      c && isSelected(c.bar) ? 'in-selection' : '',
     ].join(' ');
+  };
+
+  const onBarClick = (e: MouseEvent, bar: number) => {
+    if (e.shiftKey) actions.extendSelection(bar);
+    else if (selectedFrom === bar && selectedTo === bar) actions.clearSelection();
+    else actions.selectBars(bar);
   };
 
   return (
@@ -210,6 +229,24 @@ export function Grid({
           gridTemplateColumns: `var(--label-width) repeat(${cols.length}, minmax(14px, 1fr))`,
         }}
       >
+        <div className="grid-corner" />
+        {barSpans.map((span, bar) => (
+          <button
+            key={bar}
+            className={[
+              'bar-ruler',
+              bar > 0 ? 'bar-start' : '',
+              isSelected(bar) ? 'selected' : '',
+            ].join(' ')}
+            style={{ gridColumn: `span ${span}` }}
+            title={t('bars.barTitle', { bar: bar + 1 })}
+            aria-pressed={isSelected(bar)}
+            onClick={(e) => onBarClick(e, bar)}
+          >
+            {bar + 1}
+          </button>
+        ))}
+
         <div className="grid-corner" />
         {cols.map((c, cell) => (
           <div key={cell} className={`grid-number ${cellClass(cell)}`}>

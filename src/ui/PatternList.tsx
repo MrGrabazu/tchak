@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
-import { uniquePatternName } from '../model';
+import { GROOVES, uniquePatternName } from '../model';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
+import { ContextMenu } from './ContextMenu';
 import { DRAG, patternInfo } from './labels';
 
 function RenameInput({
@@ -42,6 +43,9 @@ export function PatternList() {
   const currentId = useApp((s) => currentPattern(s).id);
   const actions = useApp((s) => s);
   const [editing, setEditing] = useState<string | null>(null);
+  const [grooveMenu, setGrooveMenu] = useState<{ x: number; y: number } | null>(null);
+  const grooveButton = useRef<HTMLButtonElement>(null);
+  const closeGrooveMenu = useCallback(() => setGrooveMenu(null), []);
   const canDelete = project.patterns.length > 1;
 
   const addPattern = () =>
@@ -51,15 +55,42 @@ export function PatternList() {
     <aside className="sidebar">
       <div className="sidebar-header">
         <h2>{t('patterns.title')}</h2>
-        <button
-          className="icon-button small"
-          onClick={addPattern}
-          title={t('patterns.add')}
-          aria-label={t('patterns.add')}
-        >
-          ＋
-        </button>
+        <div className="sidebar-buttons">
+          <button
+            ref={grooveButton}
+            className="icon-button small"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setGrooveMenu(grooveMenu ? null : { x: rect.left, y: rect.bottom + 4 });
+            }}
+            title={t('grooves.menu')}
+            aria-label={t('grooves.menu')}
+            aria-haspopup="menu"
+          >
+            ♫
+          </button>
+          <button
+            className="icon-button small"
+            onClick={addPattern}
+            title={t('patterns.add')}
+            aria-label={t('patterns.add')}
+          >
+            ＋
+          </button>
+        </div>
       </div>
+      {grooveMenu && (
+        <ContextMenu
+          x={grooveMenu.x}
+          y={grooveMenu.y}
+          opener={grooveButton}
+          onClose={closeGrooveMenu}
+          items={GROOVES.map((g) => ({
+            label: `${t(`grooves.${g.id}`)} · ${g.timeSignature[0]}/${g.timeSignature[1]}`,
+            onSelect: () => actions.addGroovePattern(g.id, t(`grooves.${g.id}`)),
+          }))}
+        />
+      )}
 
       <ul className="pattern-list">
         {project.patterns.map((p) => (

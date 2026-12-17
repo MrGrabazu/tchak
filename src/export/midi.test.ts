@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PPQ, createPattern, createProject, setHit, type Pattern, type Project } from '../model';
-import { DRUM_CHANNEL, NOTE_LENGTH, canExport, exportMidi, type MidiExportOptions } from './midi';
+import {
+  DRUM_CHANNEL,
+  NOTE_LENGTH,
+  canExport,
+  exportMidi,
+  humanizeNote,
+  type MidiExportOptions,
+} from './midi';
 import { META, readSmf, type SmfEvent } from './smf';
 
 const SIXTEENTH = PPQ / 4;
@@ -168,6 +175,46 @@ describe('MIDI export', () => {
     project.song = [{ patternId: 'gone', repeat: 3 }, ...project.song];
     const [, drums = []] = read(project).tracks;
     expect(noteOns(drums)[0]?.tick).toBe(0);
+  });
+
+  describe('humanize', () => {
+    const notes = (project: Project, humanize: MidiExportOptions['humanize']) =>
+      noteOns(read(project, { ...song, humanize }).tracks[1]!);
+
+    it('changes nothing with zero amounts', () => {
+      const project = demoProject();
+      expect(notes(project, { timingMs: 0, velocity: 0 })).toEqual(notes(project, undefined));
+    });
+
+    it('moves notes at most by the given amounts', () => {
+      const project = demoProject(); // 120 BPM: 1 ms = 1.92 ticks
+      const straight = notes(project, undefined);
+      for (let run = 0; run < 20; run++) {
+        const human = notes(project, { timingMs: 10, velocity: 8 });
+        human.forEach((n, i) => {
+          const s = straight.find((x) => x.note === n.note && Math.abs(x.tick - n.tick) <= 20);
+          expect(s).toBeDefined();
+          expect(Math.abs(n.velocity! - straight[i]!.velocity!)).toBeLessThanOrEqual(8);
+        });
+      }
+    });
+
+    it('uses the largest change when the random numbers are at their maximum', () => {
+      expect(
+        humanizeNote(
+          { tick: 1000, velocity: 90 },
+          { timingMs: 10, velocity: 8, random: () => 1 },
+          120,
+        ),
+      ).toEqual({ tick: 1000 + Math.round(10 * 1.92), velocity: 98 });
+    });
+
+    it('keeps notes at or after the start, and velocities in the MIDI range', () => {
+      const low = { timingMs: 50, velocity: 200, random: () => 0 };
+      expect(humanizeNote({ tick: 10, velocity: 5 }, low, 120)).toEqual({ tick: 0, velocity: 1 });
+      const high = { ...low, random: () => 1 };
+      expect(humanizeNote({ tick: 10, velocity: 120 }, high, 120).velocity).toBe(127);
+    });
   });
 
   it('knows when there is nothing to export', () => {

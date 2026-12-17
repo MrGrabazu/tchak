@@ -23,6 +23,8 @@ export interface Occurrence {
   /** Start on the timeline, in ticks. */
   start: number;
   length: number;
+  /** See `SequenceItem.offset`. */
+  offset: number;
 }
 
 /** Every pattern pass of the sequence, in order, and the total length of one run. */
@@ -32,7 +34,14 @@ export function layout(s: PlaybackSnapshot): { occurrences: Occurrence[]; total:
   s.sequence.forEach((item, sectionIndex) => {
     const length = patternLength(item.pattern);
     for (let repeatIndex = 0; repeatIndex < item.repeat; repeatIndex++) {
-      occurrences.push({ sectionIndex, repeatIndex, pattern: item.pattern, start, length });
+      occurrences.push({
+        sectionIndex,
+        repeatIndex,
+        pattern: item.pattern,
+        start,
+        length,
+        offset: item.offset ?? 0,
+      });
       start += length;
     }
   });
@@ -173,6 +182,6 @@ export function locate(s: PlaybackSnapshot, tick: number): PlaybackPosition | nu
     sectionIndex: occ.sectionIndex,
     repeatIndex: occ.repeatIndex,
     patternId: occ.pattern.id,
-    patternTick: t - occ.start,
+    patternTick: t - occ.start + occ.offset,
   };
 }

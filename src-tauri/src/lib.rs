@@ -2,6 +2,7 @@
 //! v2: audio engine (cpal), MIDI input (midir), .mid read/write (midly).
 
 use std::path::Path;
+use tauri::{Emitter, Manager};
 
 /// Files the app is allowed to read and write: projects and MIDI exports.
 const ALLOWED_EXTENSIONS: [&str; 3] = ["tchak", "mid", "midi"];
@@ -31,18 +32,58 @@ fn write_file(path: String, contents: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
+/// The `.tchak` file in a command line (Windows passes the file double-clicked in Explorer).
+/// The first argument is the program itself.
+fn project_arg<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+    args.into_iter()
+        .skip(1)
+        .find(|arg| arg.to_ascii_lowercase().ends_with(".tchak"))
+}
+
+/// Project file the app was opened with, if any.
+#[tauri::command]
+fn startup_file() -> Option<String> {
+    project_arg(std::env::args())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First: a second launch (another double-click) is handed to the running window.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            if let Some(path) = project_arg(args) {
+                let _ = app.emit("open-file", path);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_file])
+        .invoke_handler(tauri::generate_handler![read_text_file, write_file, startup_file])
         .run(tauri::generate_context!())
         .expect("error while running Tchak");
 }
 
 #[cfg(test)]
 mod tests {
-    use super::check_extension;
+    use super::{check_extension, project_arg};
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn finds_the_project_in_the_command_line() {
+        assert_eq!(
+            project_arg(args(&["tchak.exe", "C:\\songs\\Groove.TCHAK"])),
+            Some("C:\\songs\\Groove.TCHAK".to_string())
+        );
+        assert_eq!(project_arg(args(&["tchak.exe"])), None);
+        assert_eq!(project_arg(args(&["tchak.exe", "--flag", "notes.txt"])), None);
+        // The program path is never taken for a project.
+        assert_eq!(project_arg(args(&["weird.tchak"])), None);
+    }
 
     #[test]
     fn accepts_project_and_midi_files() {

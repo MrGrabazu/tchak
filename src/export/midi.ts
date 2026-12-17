@@ -27,6 +27,41 @@ export interface MidiExportOptions {
   swing: boolean;
   /** Name of the drum track (translated by the UI). */
   drumTrackName: string;
+  /** Small random changes of timing and velocity, so the part sounds less mechanical. */
+  humanize?: HumanizeOptions;
+}
+
+export interface HumanizeOptions {
+  /** Largest timing change, in milliseconds (either way). */
+  timingMs: number;
+  /** Largest velocity change (either way). */
+  velocity: number;
+  /** Random numbers in [0, 1). Defaults to `Math.random`; tests pass a fixed sequence. */
+  random?: () => number;
+}
+
+/**
+ * Random amount in [-1, 1], more often small than large (sum of two uniform numbers), so most
+ * notes move a little and few move the most.
+ */
+function wobble(random: () => number): number {
+  return random() + random() - 1;
+}
+
+/** Applies humanize to one note. Notes never move before the start of the file. */
+export function humanizeNote(
+  note: { tick: number; velocity: number },
+  options: HumanizeOptions,
+  tempo: number,
+): { tick: number; velocity: number } {
+  const random = options.random ?? Math.random;
+  const ticksPerMs = (tempo * PPQ) / 60_000;
+  const shift = Math.round(wobble(random) * options.timingMs * ticksPerMs);
+  const velocity = Math.round(note.velocity + wobble(random) * options.velocity);
+  return {
+    tick: Math.max(0, note.tick + shift),
+    velocity: Math.min(127, Math.max(1, velocity)),
+  };
 }
 
 interface Section {
@@ -114,11 +149,14 @@ export function exportMidi(project: Project, options: MidiExportOptions): Uint8A
         const at = options.swing
           ? Math.round(applySwing(hit.tick, project.swing, project.swingUnit, length))
           : hit.tick;
-        notes.push({
+        const played = {
           tick: start + at,
-          note,
           velocity: velocityToMidi(hit.velocity, project.velocities),
-        });
+        };
+        const { tick, velocity } = options.humanize
+          ? humanizeNote(played, options.humanize, project.tempo)
+          : played;
+        notes.push({ tick, note, velocity });
       }
       start += length;
     }
