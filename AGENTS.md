@@ -15,7 +15,7 @@
 - Spec : `.cache/Tchak - conception.md` (v0.2). Plan : `.cache/PLAN.md`. Maquettes : `.cache/maquettes/index.html`.
 - Stack : Tauri 2 + React 19 + TypeScript 6 + Vite 8, tests Vitest 5, ESLint 10, Prettier.
   - TypeScript 7 pas encore utilisable : typescript-eslint exige `<6.1`.
-- **Node ≥ 22.12 obligatoire** (`.nvmrc` = 24). Node 21 ne fait pas tourner Vite 8 / Vitest 5. ⚠ La machine est encore en Node 21.6.1 (17/12/2026) : tests et build web impossibles en local tant que Node n'est pas mis à jour ; typecheck, lint et cargo check marchent.
+- **Node ≥ 22.12 obligatoire** (`.nvmrc` = 24). Node 21 ne fait pas tourner Vite 8 / Vitest 5. La machine est en Node 26 depuis le 17/12/2026. Si rolldown/vite se plaint d'un « native binding » manquant : supprimer `node_modules` puis `npm ci`.
 - i18n maison, sans dépendance : `src/i18n/` (`translate`, `detectLocale`, `I18nProvider`, `useI18n` dans `context.ts`). Langue sauvegardée dans `localStorage` (`tchak.locale`), sinon langue du système, sinon anglais.
 - Commandes : `npm run dev` (web), `npm run tauri dev` (app), `npm test`, `npm run lint`, `npm run typecheck`, `npm run format`.
 - CI : `.github/workflows/ci.yml` (Ubuntu : lint/format/types/tests/build ; Windows : `cargo check`).
@@ -39,5 +39,5 @@
 
 ## Avancement
 - Jalon 0 (socle) : fait.
-- Jalon 1 (grille + lecture) : codé le 17/12/2026 — grille cliquable (cycle, Maj/Alt+clic, frappes hors grille signalées), transport (tempo, swing, métrique, mesures, grille, métronome), moteur Web Audio avec sons synthétisés provisoires, annuler/rétablir, raccourcis (Espace, Ctrl+Z/Y), groove rock au démarrage. Pas encore testé en vrai (Node 21).
+- Jalon 1 (grille + lecture) : codé le 17/12/2026 — grille cliquable (cycle, Maj/Alt+clic, frappes hors grille signalées), transport (tempo, swing, métrique, mesures, grille, métronome), moteur Web Audio avec sons synthétisés provisoires, annuler/rétablir, raccourcis (Espace, Ctrl+Z/Y), groove rock au démarrage. 101 tests verts et build OK ; reste à l'essayer dans l'app (son, ressenti).
 - Prochain : jalon 2 (plusieurs patterns, morceau, solo/mute/masquer).
