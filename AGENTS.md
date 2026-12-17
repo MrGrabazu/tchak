@@ -40,4 +40,10 @@
 ## Avancement
 - Jalon 0 (socle) : fait.
 - Jalon 1 (grille + lecture) : codé le 17/12/2026 — grille cliquable (cycle, Maj/Alt+clic, frappes hors grille signalées), transport (tempo, swing, métrique, mesures, grille, métronome), moteur Web Audio avec sons synthétisés provisoires, annuler/rétablir, raccourcis (Espace, Ctrl+Z/Y), groove rock au démarrage. 101 tests verts et build OK ; reste à l'essayer dans l'app (son, ressenti).
-- Prochain : jalon 2 (plusieurs patterns, morceau, solo/mute/masquer).
+- Jalon 1 testé par l'utilisateur le 17/12/2026 : OK.
+- Jalon 2 (patterns + morceau) : codé le 17/12/2026 — liste de patterns (créer, renommer au double-clic, dupliquer, supprimer, glisser vers le morceau), timeline du morceau (blocs × répétitions, glisser-déposer, double-clic = ouvrir), mode de lecture Pattern / Morceau (+ boucle), solo/mute (boutons M/S, état d'écoute hors historique), masquer/réordonner les lignes (clic droit, glisser). 137 tests verts. Reste à l'essayer dans l'app.
+- Prochain : jalon 3 (fichier .tchak + export MIDI) = fin du MVP.
+
+## Notes techniques
+- Tauri : `dragDropEnabled: false` sur la fenêtre, sinon le glisser-déposer HTML5 ne marche pas sous Windows (Tauri intercepte les drops pour les fichiers). Pour importer des fichiers par glisser-déposer plus tard, passer par les événements HTML5.
+- Moteur : `PlaybackSnapshot.sequence` = suite de `{ pattern, repeat }` (le morceau, ou le pattern courant seul) ; `locate()` donne section/répétition/position pour l'affichage.

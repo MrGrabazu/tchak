@@ -195,12 +195,56 @@ select,
 .row-label {
   display: flex;
   align-items: center;
-  padding-right: 10px;
+  gap: 3px;
+  padding-right: 8px;
   color: var(--mute);
   font-size: 12px;
   white-space: nowrap;
+  cursor: grab;
+  border-radius: 4px;
+}
+
+.row-label.silent .row-name {
+  opacity: 0.4;
+}
+
+.row-label.drop-target {
+  box-shadow: inset 0 2px 0 var(--acc);
+}
+
+.row-name {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.row-toggle {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--mute);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.row-toggle.on.mute {
+  background: #5a2a30;
+  border-color: #ff4d5e;
+  color: #ffb3bc;
+}
+
+.row-toggle.on.solo {
+  background: #5c4a24;
+  border-color: #e8c547;
+  color: #ffe9a8;
+}
+
+.show-hidden {
+  margin-top: 8px;
 }
 
 .grid-number {
@@ -312,4 +356,330 @@ select,
   color: var(--mute);
   font-size: 12px;
   margin: 6px 0 0;
+}
+
+/* ---------- layout ---------- */
+
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+/* ---------- transport additions ---------- */
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.segmented button {
+  background: var(--panel2);
+  border: 0;
+  padding: 6px 10px;
+  color: var(--mute);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.segmented button.on {
+  background: var(--acc);
+  color: #111;
+  font-weight: 600;
+}
+
+.icon-button.small {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ---------- pattern list ---------- */
+
+.sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pattern-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pattern-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--mute);
+}
+
+.pattern-list li:hover {
+  background: var(--panel2);
+}
+
+.pattern-list li.on {
+  background: var(--panel2);
+  color: var(--txt);
+  box-shadow: inset 3px 0 0 var(--acc);
+}
+
+.pattern-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pattern-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pattern-info {
+  font-size: 11px;
+  color: var(--mute);
+}
+
+.rename-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.pattern-actions {
+  display: flex;
+  gap: 2px;
+  visibility: hidden;
+}
+
+.pattern-list li:hover .pattern-actions,
+.pattern-list li.on .pattern-actions {
+  visibility: visible;
+}
+
+.pattern-actions button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.pattern-actions button:hover:not(:disabled) {
+  background: var(--line);
+  color: var(--txt);
+}
+
+.pattern-actions button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- song timeline ---------- */
+
+.song {
+  flex-shrink: 0;
+  padding: 10px 14px 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.song-header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.song-header .hint {
+  margin: 0;
+}
+
+.song-blocks {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  min-height: 64px;
+  padding-bottom: 4px;
+}
+
+.song-empty {
+  align-self: center;
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+.song-block {
+  flex-shrink: 0;
+  min-width: 96px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--mute);
+  background: var(--panel2);
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.song-block.current {
+  background: #2c3039;
+}
+
+.song-block.playing {
+  outline: 2px solid var(--acc);
+}
+
+.song-block.drop-before,
+.song-add.drop-before {
+  box-shadow: -4px 0 0 var(--acc);
+}
+
+.block-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.block-top b {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block-remove {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+  padding: 0;
+  visibility: hidden;
+}
+
+.song-block:hover .block-remove {
+  visibility: visible;
+}
+
+.block-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.repeat button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--mute);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.repeat button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.block-info {
+  color: var(--mute);
+  font-size: 11px;
+}
+
+.song-add {
+  flex-shrink: 0;
+  width: 44px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+/* ---------- context menu ---------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0008;
+  display: flex;
+  flex-direction: column;
+}
+
+.context-menu button {
+  display: flex;
+  gap: 6px;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.context-menu button:hover:not(:disabled) {
+  background: var(--line);
+}
+
+.context-menu button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.context-menu .check {
+  width: 1em;
+  color: var(--acc);
 }

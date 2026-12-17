@@ -100,17 +100,119 @@ describe('tempo', () => {
 });
 
 describe('playbackSnapshot', () => {
-  it('carries the current pattern and the metronome settings', () => {
+  it('loops the current pattern in pattern mode', () => {
     const { state } = setup();
     state().setMetronome({ enabled: true });
     const s = playbackSnapshot(state());
-    expect(s.pattern.id).toBe(state().currentPatternId);
+    expect(s.sequence.map((i) => i.pattern.id)).toEqual([state().currentPatternId]);
+    expect(s.loop).toBe(true);
     expect(s.metronome).toEqual({ enabled: true, clickEveryEighth: false });
   });
 
-  it('does not put metronome changes in the undo history', () => {
+  it('plays the song in song mode, looping only on request', () => {
+    const { state } = setup();
+    state().addPattern('Chorus');
+    const chorusId = state().currentPatternId;
+    state().addSection(chorusId);
+    state().setSectionRepeat(1, 3);
+    state().setPlayMode('song');
+    let s = playbackSnapshot(state());
+    expect(s.sequence.map((i) => [i.pattern.name, i.repeat])).toEqual([
+      ['Verse', 1],
+      ['Chorus', 3],
+    ]);
+    expect(s.loop).toBe(false);
+    state().setSongLoop(true);
+    s = playbackSnapshot(state());
+    expect(s.loop).toBe(true);
+  });
+
+  it('carries mute and solo', () => {
+    const { state } = setup();
+    state().toggleMute('kick');
+    state().toggleSolo('snare');
+    state().toggleSolo('snare');
+    expect(playbackSnapshot(state())).toMatchObject({ muted: ['kick'], solo: [] });
+  });
+
+  it('keeps listening settings out of the undo history', () => {
     const { state } = setup();
     state().setMetronome({ enabled: true });
+    state().toggleMute('kick');
+    state().setPlayMode('song');
     expect(state().history.past).toHaveLength(0);
+  });
+});
+
+describe('patterns', () => {
+  it('adds a pattern and selects it', () => {
+    const { state, pattern } = setup();
+    const first = pattern().id;
+    state().addPattern('Chorus');
+    expect(pattern().name).toBe('Chorus');
+    expect(pattern().id).not.toBe(first);
+    expect(state().history.present.patterns).toHaveLength(2);
+  });
+
+  it('duplicates a pattern with its hits and selects the copy', () => {
+    const { state, pattern } = setup();
+    state().clickCell('kick', 0);
+    state().duplicatePattern(pattern().id, 'Verse 2');
+    expect(pattern().name).toBe('Verse 2');
+    expect(pattern().hits).toHaveLength(1);
+  });
+
+  it('selects a neighbour when the current pattern is deleted', () => {
+    const { state, pattern } = setup();
+    const first = pattern().id;
+    state().addPattern('Chorus');
+    state().deletePattern(pattern().id);
+    expect(pattern().id).toBe(first);
+  });
+
+  it('keeps the selection when another pattern is deleted', () => {
+    const { state, pattern } = setup();
+    const first = pattern().id;
+    state().addPattern('Chorus');
+    const chorus = pattern().id;
+    state().deletePattern(first);
+    expect(pattern().id).toBe(chorus);
+  });
+
+  it('undoes a deletion', () => {
+    const { state } = setup();
+    state().addPattern('Chorus');
+    state().deletePattern(state().currentPatternId);
+    state().undo();
+    expect(state().history.present.patterns.map((p) => p.name)).toEqual(['Verse', 'Chorus']);
+  });
+
+  it('ignores selecting an unknown pattern', () => {
+    const { state, pattern } = setup();
+    const first = pattern().id;
+    state().selectPattern('nope');
+    expect(pattern().id).toBe(first);
+  });
+});
+
+describe('song', () => {
+  it('merges repeat changes on the same section into one undo step', () => {
+    const { state } = setup();
+    for (const r of [2, 3, 4]) state().setSectionRepeat(0, r);
+    expect(state().history.present.song[0]!.repeat).toBe(4);
+    state().undo();
+    expect(state().history.present.song[0]!.repeat).toBe(1);
+  });
+});
+
+describe('kit rows', () => {
+  it('hides a row (undoable) and shows all rows again', () => {
+    const { state } = setup();
+    state().hideElement('ride_bell');
+    expect(state().history.present.kit.find((e) => e.id === 'ride_bell')?.visible).toBe(false);
+    state().showAllElements();
+    expect(state().history.present.kit.every((e) => e.visible)).toBe(true);
+    state().undo();
+    expect(state().history.present.kit.find((e) => e.id === 'ride_bell')?.visible).toBe(false);
   });
 });

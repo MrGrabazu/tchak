@@ -33,6 +33,8 @@ export function Transport({
   const swing = useApp((s) => s.history.present.swing);
   const swingUnit = useApp((s) => s.history.present.swingUnit);
   const metronome = useApp((s) => s.metronome);
+  const playMode = useApp((s) => s.playMode);
+  const songLoop = useApp((s) => s.songLoop);
   const canUndo = useApp((s) => s.history.past.length > 0);
   const canRedo = useApp((s) => s.history.future.length > 0);
   const actions = useApp((s) => s);
@@ -57,6 +59,33 @@ export function Transport({
       >
         {playing ? '■' : '▶'}
       </button>
+
+      <div className="segmented" role="radiogroup" title={t('transport.playModeHint')}>
+        {(['pattern', 'song'] as const).map((mode) => (
+          <button
+            key={mode}
+            role="radio"
+            aria-checked={playMode === mode}
+            className={playMode === mode ? 'on' : ''}
+            onClick={() => actions.setPlayMode(mode)}
+          >
+            {mode === 'pattern' ? t('transport.modePattern') : t('transport.modeSong')}
+          </button>
+        ))}
+      </div>
+
+      {playMode === 'song' && (
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={songLoop}
+            onChange={(e) => actions.setSongLoop(e.target.checked)}
+          />
+          {t('transport.loop')}
+        </label>
+      )}
+
+      <span className="separator" />
 
       <label className="field">
         {t('transport.tempo')}

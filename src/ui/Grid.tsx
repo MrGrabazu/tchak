@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from 'react';
+import { isAudible } from '../engine/schedule';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import {
@@ -15,7 +16,8 @@ import {
 } from '../model';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
-import { elementName } from './labels';
+import { ContextMenu, type MenuItem } from './ContextMenu';
+import { DRAG, elementName } from './labels';
 
 interface ColumnInfo {
   /** Beat number shown in the header, if this cell starts a beat. */
@@ -73,18 +75,75 @@ export function Grid({ engine }: { engine: Engine }) {
   const pattern = useApp(currentPattern);
   const kit = useApp((s) => s.history.present.kit);
   const velocities = useApp((s) => s.history.present.velocities);
-  const clickCell = useApp((s) => s.clickCell);
+  const muted = useApp((s) => s.muted);
+  const solo = useApp((s) => s.solo);
+  const actions = useApp((s) => s);
+  const { clickCell } = actions;
 
   const step = gridStep(pattern.gridDivision);
   const cols = useMemo(() => columns(pattern), [pattern]);
   const hits = useMemo(() => hitsByCell(pattern, cols.length), [pattern, cols.length]);
   const rows = kit.filter((e) => e.visible);
+  const hiddenCount = kit.length - rows.length;
 
   const [playCell, setPlayCell] = useState<number | null>(null);
   useEffect(
-    () => engine.onPosition((tick) => setPlayCell(tick === null ? null : Math.floor(tick / step))),
-    [engine, step],
+    () =>
+      engine.onPosition((pos) =>
+        setPlayCell(
+          pos && pos.patternId === pattern.id ? Math.floor(pos.patternTick / step) : null,
+        ),
+      ),
+    [engine, step, pattern.id],
   );
+
+  const [menu, setMenu] = useState<{ x: number; y: number; elementId: string } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
+  /** Kit index of the visible row just above (-1) or below (+1) an element. */
+  const neighbourIndex = (elementId: string, direction: -1 | 1): number => {
+    const visibleIndex = rows.findIndex((e) => e.id === elementId);
+    const neighbour = rows[visibleIndex + direction];
+    return neighbour ? kit.indexOf(neighbour) : -1;
+  };
+
+  const menuItems = (elementId: string): MenuItem[] => {
+    const index = kit.findIndex((e) => e.id === elementId);
+    const up = neighbourIndex(elementId, -1);
+    const down = neighbourIndex(elementId, 1);
+    return [
+      {
+        label: t('rows.solo'),
+        checked: solo.includes(elementId),
+        onSelect: () => actions.toggleSolo(elementId),
+      },
+      {
+        label: t('rows.mute'),
+        checked: muted.includes(elementId),
+        onSelect: () => actions.toggleMute(elementId),
+      },
+      { label: t('rows.hide'), onSelect: () => actions.hideElement(elementId) },
+      {
+        label: t('rows.moveUp'),
+        disabled: up < 0,
+        onSelect: () => actions.moveElement(index, up),
+      },
+      {
+        label: t('rows.moveDown'),
+        disabled: down < 0,
+        onSelect: () => actions.moveElement(index, down),
+      },
+    ];
+  };
+
+  const onRowDrop = (e: DragEvent, targetId: string) => {
+    e.preventDefault();
+    setDropTarget(null);
+    const from = Number(e.dataTransfer.getData(DRAG.row));
+    const to = kit.findIndex((x) => x.id === targetId);
+    if (Number.isInteger(from) && to >= 0) actions.moveElement(from, to);
+  };
 
   const onCellDown = (e: MouseEvent, element: string, cell: number) => {
     if (e.button !== 0) return;
@@ -104,42 +163,93 @@ export function Grid({ engine }: { engine: Engine }) {
   };
 
   return (
-    <div
-      className="grid"
-      role="grid"
-      style={{
-        gridTemplateColumns: `var(--label-width) repeat(${cols.length}, minmax(14px, 1fr))`,
-      }}
-    >
-      <div className="grid-corner" />
-      {cols.map((c, cell) => (
-        <div key={cell} className={`grid-number ${cellClass(cell)}`}>
-          {c.label}
-        </div>
-      ))}
-
-      {rows.map((element) => (
-        <div key={element.id} role="row" className="grid-row">
-          <div className="row-label">
-            <span>{elementName(element, t)}</span>
+    <>
+      <div
+        className="grid"
+        role="grid"
+        style={{
+          gridTemplateColumns: `var(--label-width) repeat(${cols.length}, minmax(14px, 1fr))`,
+        }}
+      >
+        <div className="grid-corner" />
+        {cols.map((c, cell) => (
+          <div key={cell} className={`grid-number ${cellClass(cell)}`}>
+            {c.label}
           </div>
-          {cols.map((_, cell) => {
-            const hit = hits.get(`${element.id}:${cell}`);
-            const level = hit ? velocityLevel(hit.velocity, velocities) : null;
-            const offGrid = hit !== undefined && hit.tick !== cell * step;
-            return (
-              <div
-                key={cell}
-                role="gridcell"
-                aria-label={level ? t(`velocity.${level}`) : undefined}
-                title={offGrid ? t('editor.offGrid') : undefined}
-                className={`cell ${cellClass(cell)} ${level ?? ''} ${offGrid ? 'off-grid' : ''}`}
-                onMouseDown={(e) => onCellDown(e, element.id, cell)}
-              />
-            );
-          })}
-        </div>
-      ))}
-    </div>
+        ))}
+
+        {rows.map((element) => (
+          <div key={element.id} role="row" className="grid-row">
+            <div
+              className={[
+                'row-label',
+                isAudible({ muted, solo }, element.id) ? '' : 'silent',
+                dropTarget === element.id ? 'drop-target' : '',
+              ].join(' ')}
+              title={t('rows.menuHint')}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG.row, String(kit.indexOf(element)));
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DRAG.row)) return;
+                e.preventDefault();
+                setDropTarget(element.id);
+              }}
+              onDragLeave={() => setDropTarget((d) => (d === element.id ? null : d))}
+              onDrop={(e) => onRowDrop(e, element.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY, elementId: element.id });
+              }}
+            >
+              <span className="row-name">{elementName(element, t)}</span>
+              <button
+                className={`row-toggle ${muted.includes(element.id) ? 'on mute' : ''}`}
+                title={t('rows.mute')}
+                aria-label={t('rows.mute')}
+                aria-pressed={muted.includes(element.id)}
+                onClick={() => actions.toggleMute(element.id)}
+              >
+                M
+              </button>
+              <button
+                className={`row-toggle ${solo.includes(element.id) ? 'on solo' : ''}`}
+                title={t('rows.solo')}
+                aria-label={t('rows.solo')}
+                aria-pressed={solo.includes(element.id)}
+                onClick={() => actions.toggleSolo(element.id)}
+              >
+                S
+              </button>
+            </div>
+            {cols.map((_, cell) => {
+              const hit = hits.get(`${element.id}:${cell}`);
+              const level = hit ? velocityLevel(hit.velocity, velocities) : null;
+              const offGrid = hit !== undefined && hit.tick !== cell * step;
+              return (
+                <div
+                  key={cell}
+                  role="gridcell"
+                  aria-label={level ? t(`velocity.${level}`) : undefined}
+                  title={offGrid ? t('editor.offGrid') : undefined}
+                  className={`cell ${cellClass(cell)} ${level ?? ''} ${offGrid ? 'off-grid' : ''}`}
+                  onMouseDown={(e) => onCellDown(e, element.id, cell)}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {hiddenCount > 0 && (
+        <button className="text-button show-hidden" onClick={actions.showAllElements}>
+          {t('rows.showHidden', { count: hiddenCount })}
+        </button>
+      )}
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.elementId)} onClose={closeMenu} />
+      )}
+    </>
   );
 }

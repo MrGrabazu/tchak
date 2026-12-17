@@ -6,3 +6,4 @@ export * from './serialize';
 export * from './metronome';
 export * from './swing';
 export * from './grooves';
+export * from './song';

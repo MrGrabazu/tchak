@@ -1,0 +1,130 @@
+import { useRef, useState } from 'react';
+import { useI18n } from '../i18n/context';
+import { uniquePatternName } from '../model';
+import { currentPattern } from '../store/appStore';
+import { useApp } from '../store/context';
+import { DRAG, patternInfo } from './labels';
+
+function RenameInput({
+  initial,
+  onDone,
+}: {
+  initial: string;
+  onDone: (name: string | null) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const done = useRef(false);
+  const finish = (name: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(name);
+  };
+  return (
+    <input
+      className="rename-input"
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onBlur={() => finish(value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(value);
+        if (e.key === 'Escape') finish(null);
+      }}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+export function PatternList() {
+  const { t } = useI18n();
+  const project = useApp((s) => s.history.present);
+  const currentId = useApp((s) => currentPattern(s).id);
+  const actions = useApp((s) => s);
+  const [editing, setEditing] = useState<string | null>(null);
+  const canDelete = project.patterns.length > 1;
+
+  const addPattern = () =>
+    actions.addPattern(uniquePatternName(project, (n) => t('defaults.newPattern', { n })));
+
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-header">
+        <h2>{t('patterns.title')}</h2>
+        <button
+          className="icon-button small"
+          onClick={addPattern}
+          title={t('patterns.add')}
+          aria-label={t('patterns.add')}
+        >
+          ＋
+        </button>
+      </div>
+
+      <ul className="pattern-list">
+        {project.patterns.map((p) => (
+          <li
+            key={p.id}
+            className={p.id === currentId ? 'on' : ''}
+            draggable={editing !== p.id}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DRAG.pattern, p.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }}
+            onClick={() => actions.selectPattern(p.id)}
+            onDoubleClick={() => setEditing(p.id)}
+            title={t('patterns.rename')}
+          >
+            <div className="pattern-text">
+              {editing === p.id ? (
+                <RenameInput
+                  initial={p.name}
+                  onDone={(name) => {
+                    if (name !== null) actions.renamePattern(p.id, name);
+                    setEditing(null);
+                  }}
+                />
+              ) : (
+                <span className="pattern-name">{p.name}</span>
+              )}
+              <span className="pattern-info">{patternInfo(p, t)}</span>
+            </div>
+            <div className="pattern-actions" onDoubleClick={(e) => e.stopPropagation()}>
+              <button
+                title={t('patterns.addToSong')}
+                aria-label={t('patterns.addToSong')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.addSection(p.id);
+                }}
+              >
+                ⤓
+              </button>
+              <button
+                title={t('patterns.duplicate')}
+                aria-label={t('patterns.duplicate')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.duplicatePattern(p.id, t('defaults.copyName', { name: p.name }));
+                }}
+              >
+                ⧉
+              </button>
+              <button
+                title={canDelete ? t('patterns.delete') : t('patterns.lastOne')}
+                aria-label={t('patterns.delete')}
+                disabled={!canDelete}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.deletePattern(p.id);
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}

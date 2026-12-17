@@ -1,7 +1,7 @@
-import { patternLength, tickSeconds, velocityToMidi, type Tick, type Velocity } from '../model';
-import { collectEvents } from './schedule';
+import { tickSeconds, velocityToMidi, type Velocity } from '../model';
+import { collectEvents, layout, locate } from './schedule';
 import { DrumSynth, voiceFor } from './synth';
-import type { Engine, PlaybackSnapshot } from './types';
+import type { Engine, PlaybackPosition, PlaybackSnapshot } from './types';
 
 /** How far ahead sounds are scheduled, in seconds. */
 const LOOKAHEAD = 0.12;
@@ -9,14 +9,16 @@ const LOOKAHEAD = 0.12;
 const SCHEDULER_INTERVAL = 25;
 /** Delay between pressing play and the first note, in seconds. */
 const START_DELAY = 0.05;
+/** Time left for the last sounds to ring before stopping at the end of a song, in seconds. */
+const END_TAIL = 0.6;
 
 /**
  * Web Audio engine with a look-ahead scheduler: a timer wakes up every 25 ms and schedules on
  * the audio clock every sound due in the next 120 ms. Timing comes from the audio clock, so it
  * stays accurate even if the timer is late.
  *
- * Positions are absolute ticks on the looping timeline (see `collectEvents`). The mapping
- * between audio time and ticks is anchored, and re-anchored when the tempo changes.
+ * Positions are absolute ticks on the timeline (see `collectEvents`). The mapping between audio
+ * time and ticks is anchored, and re-anchored when the tempo changes.
  */
 export class WebAudioEngine implements Engine {
   private audio: { ctx: AudioContext; synth: DrumSynth; master: GainNode } | null = null;
@@ -29,7 +31,8 @@ export class WebAudioEngine implements Engine {
   private anchorTime = 0;
   private anchorTick = 0;
   private scheduledUntil = 0;
-  private readonly listeners = new Set<(tick: Tick | null) => void>();
+  private readonly positionListeners = new Set<(p: PlaybackPosition | null) => void>();
+  private readonly playingListeners = new Set<(playing: boolean) => void>();
 
   get playing(): boolean {
     return this.isPlaying;
@@ -43,13 +46,13 @@ export class WebAudioEngine implements Engine {
         this.anchorTime = this.timeOf(this.scheduledUntil);
         this.anchorTick = this.scheduledUntil;
       }
-      const oldLength = patternLength(previous.pattern);
-      const newLength = patternLength(snapshot.pattern);
-      if (oldLength !== newLength) {
-        // Keep the playhead at the same place inside the pattern.
-        const position = this.scheduledUntil % oldLength;
-        const loops = Math.floor(this.scheduledUntil / newLength);
-        const remapped = loops * newLength + Math.min(position, newLength - 1);
+      const oldTotal = layout(previous).total;
+      const newTotal = layout(snapshot).total;
+      if (oldTotal !== newTotal && oldTotal > 0 && newTotal > 0) {
+        // Keep the playhead at the same distance from the start of the current run.
+        const run = Math.floor(this.scheduledUntil / oldTotal);
+        const position = Math.min(this.scheduledUntil - run * oldTotal, newTotal - 1);
+        const remapped = (snapshot.loop ? run * newTotal : 0) + position;
         this.anchorTime = this.timeOf(this.scheduledUntil);
         this.anchorTick = remapped;
         this.scheduledUntil = remapped;
@@ -71,6 +74,7 @@ export class WebAudioEngine implements Engine {
     this.schedule();
     this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL);
     this.frame = requestAnimationFrame(this.tickPosition);
+    for (const listener of this.playingListeners) listener(true);
   }
 
   stop(): void {
@@ -80,7 +84,8 @@ export class WebAudioEngine implements Engine {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.bus?.disconnect();
     this.bus = null;
-    this.emit(null);
+    this.emitPosition(null);
+    for (const listener of this.playingListeners) listener(false);
   }
 
   preview(element: string, velocity: Velocity): void {
@@ -92,9 +97,14 @@ export class WebAudioEngine implements Engine {
     synth.play(voiceFor(kitElement), ctx.currentTime, midi, master);
   }
 
-  onPosition(listener: (tick: Tick | null) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+  onPosition(listener: (position: PlaybackPosition | null) => void): () => void {
+    this.positionListeners.add(listener);
+    return () => this.positionListeners.delete(listener);
+  }
+
+  onPlayingChange(listener: (playing: boolean) => void): () => void {
+    this.playingListeners.add(listener);
+    return () => this.playingListeners.delete(listener);
   }
 
   private ensureAudio() {
@@ -143,16 +153,26 @@ export class WebAudioEngine implements Engine {
   }
 
   private readonly tickPosition = (): void => {
-    if (!this.isPlaying || !this.audio || !this.snapshot) return;
+    const s = this.snapshot;
+    if (!this.isPlaying || !this.audio || !s) return;
     const { ctx } = this.audio;
     const heardAt = ctx.currentTime - (ctx.outputLatency || 0);
     const tick = this.tickAt(heardAt);
-    const length = patternLength(this.snapshot.pattern);
-    this.emit(tick < 0 ? null : tick % length);
+
+    if (!s.loop && tick >= layout(s).total) {
+      this.emitPosition(null);
+      // Let the last notes ring, then stop.
+      if (heardAt >= this.timeOf(layout(s).total) + END_TAIL) {
+        this.stop();
+        return;
+      }
+    } else {
+      this.emitPosition(locate(s, tick));
+    }
     this.frame = requestAnimationFrame(this.tickPosition);
   };
 
-  private emit(tick: Tick | null): void {
-    for (const listener of this.listeners) listener(tick);
+  private emitPosition(position: PlaybackPosition | null): void {
+    for (const listener of this.positionListeners) listener(position);
   }
 }
