@@ -61,11 +61,16 @@ export const es: Messages = {
   },
   editor: {
     mouseHint: 'Clic: normal → acento → fantasma → vacío · Mayús+clic: acento · Alt+clic: fantasma',
-    keyHint: 'Espacio: reproducir / detener · Ctrl+Z: deshacer · Ctrl+Y: rehacer',
+    keyHint:
+      'Espacio: reproducir / detener · Ctrl+Z: deshacer · Ctrl+Y: rehacer · Ctrl+S: guardar · Ctrl+O: abrir',
     offGrid: 'Fuera de la cuadrícula',
   },
   settings: {
     language: 'Idioma',
+  },
+  keys: {
+    ctrl: 'Ctrl',
+    shift: 'Mayús',
   },
   defaults: {
     projectName: 'Sin título',
@@ -91,6 +96,41 @@ export const es: Messages = {
     snare: 'Caja',
     rimshot: 'Rimshot / cross-stick',
     kick: 'Bombo',
+  },
+  file: {
+    menu: 'Archivo',
+    new: 'Nuevo proyecto',
+    open: 'Abrir…',
+    save: 'Guardar',
+    saveAs: 'Guardar como…',
+    exportMidi: 'Exportar MIDI…',
+    projectType: 'Proyecto Tchak',
+    unsavedMark: 'Cambios sin guardar',
+    unsavedTitle: 'Cambios sin guardar',
+    unsavedMessage: '¿Quieres guardar los cambios de «{name}»?',
+    saveButton: 'Guardar',
+    discardButton: 'No guardar',
+    cancelButton: 'Cancelar',
+    discardQuestion: '¿Descartar los cambios sin guardar de «{name}»?',
+    openErrorTitle: 'No se puede abrir el archivo',
+    saveErrorTitle: 'No se puede guardar el archivo',
+    systemError: 'El sistema indica: {error}',
+  },
+  export: {
+    title: 'Exportar MIDI',
+    content: 'Contenido',
+    song: 'Canción completa',
+    songEmpty: 'La canción está vacía: añádele patrones primero.',
+    pattern: 'Patrón actual: {name}',
+    swing: 'Incluir el swing ({amount} %)',
+    swingHint:
+      'Las notas se desplazan tal como las oyes. Déjalo desmarcado para aplicar el swing en el otro programa.',
+    notes:
+      'Batería General MIDI en el canal 10, con tempo y compás. Las filas silenciadas también se exportan.',
+    midiType: 'Archivo MIDI',
+    drumTrack: 'Batería',
+    cancel: 'Cancelar',
+    confirm: 'Exportar',
   },
   fileError: {
     invalidJson: 'Este archivo no es un proyecto Tchak válido (JSON ilegible).',

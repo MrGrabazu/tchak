@@ -38,6 +38,12 @@ export interface AppState {
   /** Pattern being edited. */
   currentPatternId: string;
 
+  // Document: where the project lives on disk.
+  /** File the project was opened from or saved to; null for a new project. */
+  filePath: string | null;
+  /** The project as it was last opened or saved (compared by reference, see `isDirty`). */
+  savedProject: Project;
+
   // Listening state: not part of the project, not undoable.
   metronome: MetronomeSettings;
   playMode: PlayMode;
@@ -93,8 +99,23 @@ export interface AppState {
   setPlayMode: (mode: PlayMode) => void;
   setSongLoop: (loop: boolean) => void;
 
+  // ---------- document ----------
+  /** Replaces the project (new or opened file): clears the undo history and listening state. */
+  loadProject: (project: Project, filePath: string | null) => void;
+  /**
+   * Records that `saved` was written to `filePath` (null in the browser, where the file is
+   * downloaded and its path is unknown). Pass the project that was written: edits
+   * made while the file was being written stay unsaved.
+   */
+  markSaved: (filePath: string | null, saved: Project) => void;
+
   undo: () => void;
   redo: () => void;
+}
+
+/** True when the project has changes that are not on disk. */
+export function isDirty(state: Pick<AppState, 'history' | 'savedProject'>): boolean {
+  return state.history.present !== state.savedProject;
 }
 
 export type AppStore = ReturnType<typeof createAppStore>;
@@ -165,6 +186,8 @@ export function createAppStore(project: Project) {
     return {
       history: initHistory(project),
       currentPatternId: project.patterns[0]?.id ?? '',
+      filePath: null,
+      savedProject: project,
       metronome: { enabled: false, clickEveryEighth: false },
       playMode: 'pattern',
       songLoop: false,
@@ -247,6 +270,18 @@ export function createAppStore(project: Project) {
       setMetronome: (settings) => set((s) => ({ metronome: { ...s.metronome, ...settings } })),
       setPlayMode: (playMode) => set({ playMode }),
       setSongLoop: (songLoop) => set({ songLoop }),
+
+      loadProject: (next, filePath) =>
+        set({
+          history: initHistory(next),
+          currentPatternId: next.patterns[0]?.id ?? '',
+          filePath,
+          savedProject: next,
+          muted: [],
+          solo: [],
+        }),
+
+      markSaved: (filePath, saved) => set({ filePath, savedProject: saved }),
 
       undo: () => set((s) => ({ history: undo(s.history) })),
       redo: () => set((s) => ({ history: redo(s.history) })),

@@ -65,11 +65,15 @@ export const en = {
   },
   editor: {
     mouseHint: 'Click: normal → accent → ghost → empty · Shift+click: accent · Alt+click: ghost',
-    keyHint: 'Space: play / stop · Ctrl+Z: undo · Ctrl+Y: redo',
+    keyHint: 'Space: play / stop · Ctrl+Z: undo · Ctrl+Y: redo · Ctrl+S: save · Ctrl+O: open',
     offGrid: 'Off the grid',
   },
   settings: {
     language: 'Language',
+  },
+  keys: {
+    ctrl: 'Ctrl',
+    shift: 'Shift',
   },
   defaults: {
     projectName: 'Untitled',
@@ -95,6 +99,41 @@ export const en = {
     snare: 'Snare',
     rimshot: 'Rimshot / cross-stick',
     kick: 'Kick',
+  },
+  file: {
+    menu: 'File',
+    new: 'New project',
+    open: 'Open…',
+    save: 'Save',
+    saveAs: 'Save as…',
+    exportMidi: 'Export MIDI…',
+    projectType: 'Tchak project',
+    unsavedMark: 'Unsaved changes',
+    unsavedTitle: 'Unsaved changes',
+    unsavedMessage: 'Do you want to save the changes to “{name}”?',
+    saveButton: 'Save',
+    discardButton: 'Don’t save',
+    cancelButton: 'Cancel',
+    discardQuestion: 'Discard the unsaved changes to “{name}”?',
+    openErrorTitle: 'Cannot open the file',
+    saveErrorTitle: 'Cannot save the file',
+    systemError: 'The system says: {error}',
+  },
+  export: {
+    title: 'Export MIDI',
+    content: 'Content',
+    song: 'Whole song',
+    songEmpty: 'The song is empty: add patterns to it first.',
+    pattern: 'Current pattern: {name}',
+    swing: 'Include the swing ({amount} %)',
+    swingHint:
+      'Notes are moved as you hear them. Leave it off to add swing in your other software.',
+    notes:
+      'General MIDI drums on channel 10, with tempo and time signature. Muted rows are exported too.',
+    midiType: 'MIDI file',
+    drumTrack: 'Drums',
+    cancel: 'Cancel',
+    confirm: 'Export',
   },
   fileError: {
     invalidJson: 'This file is not a valid Tchak project (unreadable JSON).',

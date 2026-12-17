@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { LOCALES, LOCALE_NAMES, isLocale } from '../i18n';
 import { useI18n } from '../i18n/context';
 import { beatUnitSymbol, displayTempo, isCompound, type TimeSignature } from '../model';
@@ -23,9 +24,11 @@ const tsLabel = (ts: TimeSignature) => `${ts[0]}/${ts[1]}`;
 export function Transport({
   playing,
   onTogglePlay,
+  fileMenu,
 }: {
   playing: boolean;
   onTogglePlay: () => void;
+  fileMenu: ReactNode;
 }) {
   const { t, locale, setLocale } = useI18n();
   const pattern = useApp(currentPattern);
@@ -50,6 +53,10 @@ export function Transport({
       <div className="logo" title={t('app.tagline')}>
         tch<span>a</span>k
       </div>
+
+      {fileMenu}
+
+      <span className="separator" />
 
       <button
         className={`icon-button play ${playing ? 'on' : ''}`}

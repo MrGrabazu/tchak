@@ -12,7 +12,7 @@ import './ui/styles.css';
 
 const locale = loadLocale();
 
-// Until projects can be saved (milestone 3), every launch starts from a basic rock beat.
+// Each launch starts from a basic rock beat, ready to play (File > New gives an empty project).
 const project = createProject({
   name: translate(locale, 'defaults.projectName'),
   firstPatternName: translate(locale, 'defaults.firstPattern'),

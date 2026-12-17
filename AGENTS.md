@@ -42,8 +42,14 @@
 - Jalon 1 (grille + lecture) : codé le 17/12/2026 — grille cliquable (cycle, Maj/Alt+clic, frappes hors grille signalées), transport (tempo, swing, métrique, mesures, grille, métronome), moteur Web Audio avec sons synthétisés provisoires, annuler/rétablir, raccourcis (Espace, Ctrl+Z/Y), groove rock au démarrage. 101 tests verts et build OK ; reste à l'essayer dans l'app (son, ressenti).
 - Jalon 1 testé par l'utilisateur le 17/12/2026 : OK.
 - Jalon 2 (patterns + morceau) : codé le 17/12/2026 — liste de patterns (créer, renommer au double-clic, dupliquer, supprimer, glisser vers le morceau), timeline du morceau (blocs × répétitions, glisser-déposer, double-clic = ouvrir), mode de lecture Pattern / Morceau (+ boucle), solo/mute (boutons M/S, état d'écoute hors historique), masquer/réordonner les lignes (clic droit, glisser). 137 tests verts. Reste à l'essayer dans l'app.
-- Prochain : jalon 3 (fichier .tchak + export MIDI) = fin du MVP.
+- Jalon 3 (sauver / partager) : codé le 17/12/2026 — menu Fichier (nouveau, ouvrir, enregistrer, enregistrer sous, exporter MIDI) + raccourcis Ctrl+N/O/S/Maj+S/E, question « enregistrer les modifications ? » (aussi à la fermeture de la fenêtre), titre de fenêtre avec • si non enregistré, lecture `.tchak` validée champ par champ, export MIDI Type 1 (morceau ou pattern, swing inclus en option). 194 tests verts. Reste à l'essayer dans l'app et à ouvrir un .mid exporté dans Reaper / MuseScore / un DAW.
+- Prochain : jalon 4 (saisie clavier + enregistrement en direct) = v1.
 
 ## Notes techniques
 - Tauri : `dragDropEnabled: false` sur la fenêtre, sinon le glisser-déposer HTML5 ne marche pas sous Windows (Tauri intercepte les drops pour les fichiers). Pour importer des fichiers par glisser-déposer plus tard, passer par les événements HTML5.
+- Fichiers : dialogues natifs via `tauri-plugin-dialog` ; lecture/écriture par deux commandes Rust (`read_text_file`, `write_file` dans `src-tauri/src/lib.rs`) limitées aux extensions `.tchak`, `.mid`, `.midi`. Côté TS tout passe par `src/platform/files.ts`, qui a un repli navigateur (input fichier + téléchargement) pour `npm run dev`.
+- « Modifications non enregistrées » = `history.present !== savedProject` (comparaison de références, `isDirty`). `markSaved` reçoit le projet réellement écrit.
+- Export MIDI : `src/export/smf.ts` (écriture/lecture SMF sans dépendance) + `src/export/midi.ts`. Piste 1 = tempo + métriques (une à chaque changement), piste 2 = batterie canal 10, notes d'une triple croche (coupées avant la même note suivante). Mute/solo ignorés à l'export.
+- Raccourcis Ctrl : sur la lettre (`KeyboardEvent.key`), pas la position physique, sinon Ctrl+Z tombe sur W en AZERTY. Les touches de batterie (jalon 4) restent en position physique (`code`).
+- `rtk` (sortie condensée des commandes) écrit `.vitest/` : ignoré par git. Si `vitest` ne donne rien de lisible, relancer avec `rtk proxy npx vitest run`.
 - Moteur : `PlaybackSnapshot.sequence` = suite de `{ pattern, repeat }` (le morceau, ou le pattern courant seul) ; `locate()` donne section/répétition/position pour l'affichage.

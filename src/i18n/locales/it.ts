@@ -61,11 +61,16 @@ export const it: Messages = {
   },
   editor: {
     mouseHint: 'Clic: normale → accento → ghost → vuoto · Maiusc+clic: accento · Alt+clic: ghost',
-    keyHint: 'Spazio: riproduci / stop · Ctrl+Z: annulla · Ctrl+Y: ripristina',
+    keyHint:
+      'Spazio: riproduci / stop · Ctrl+Z: annulla · Ctrl+Y: ripristina · Ctrl+S: salva · Ctrl+O: apri',
     offGrid: 'Fuori griglia',
   },
   settings: {
     language: 'Lingua',
+  },
+  keys: {
+    ctrl: 'Ctrl',
+    shift: 'Maiusc',
   },
   defaults: {
     projectName: 'Senza titolo',
@@ -91,6 +96,41 @@ export const it: Messages = {
     snare: 'Rullante',
     rimshot: 'Rimshot / cross-stick',
     kick: 'Cassa',
+  },
+  file: {
+    menu: 'File',
+    new: 'Nuovo progetto',
+    open: 'Apri…',
+    save: 'Salva',
+    saveAs: 'Salva con nome…',
+    exportMidi: 'Esporta MIDI…',
+    projectType: 'Progetto Tchak',
+    unsavedMark: 'Modifiche non salvate',
+    unsavedTitle: 'Modifiche non salvate',
+    unsavedMessage: 'Vuoi salvare le modifiche a «{name}»?',
+    saveButton: 'Salva',
+    discardButton: 'Non salvare',
+    cancelButton: 'Annulla',
+    discardQuestion: 'Scartare le modifiche non salvate a «{name}»?',
+    openErrorTitle: 'Impossibile aprire il file',
+    saveErrorTitle: 'Impossibile salvare il file',
+    systemError: 'Il sistema indica: {error}',
+  },
+  export: {
+    title: 'Esporta MIDI',
+    content: 'Contenuto',
+    song: 'Brano intero',
+    songEmpty: 'Il brano è vuoto: aggiungi prima dei pattern.',
+    pattern: 'Pattern corrente: {name}',
+    swing: 'Includi lo swing ({amount} %)',
+    swingHint:
+      "Le note vengono spostate come le senti. Lascialo disattivato per applicare lo swing nell'altro programma.",
+    notes:
+      'Batteria General MIDI sul canale 10, con tempo e indicazione metrica. Anche le righe mute vengono esportate.',
+    midiType: 'File MIDI',
+    drumTrack: 'Batteria',
+    cancel: 'Annulla',
+    confirm: 'Esporta',
   },
   fileError: {
     invalidJson: 'Questo file non è un progetto Tchak valido (JSON illeggibile).',

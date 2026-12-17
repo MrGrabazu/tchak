@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 export interface MenuItem {
   label: string;
   onSelect: () => void;
   disabled?: boolean;
   checked?: boolean;
+  /** Keyboard shortcut shown on the right, e.g. "Ctrl+S". */
+  shortcut?: string;
 }
 
 /** Small right-click menu. Closes on selection, outside click, Escape, scroll or resize. */
@@ -13,17 +15,21 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  opener,
 }: {
   x: number;
   y: number;
   items: MenuItem[];
   onClose: () => void;
+  /** Button that opened the menu: clicks on it are left to it (it toggles the menu). */
+  opener?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onPointer = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !opener?.current?.contains(target)) onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('pointerdown', onPointer, true);
@@ -36,7 +42,7 @@ export function ContextMenu({
       window.removeEventListener('resize', onClose);
       window.removeEventListener('scroll', onClose, true);
     };
-  }, [onClose]);
+  }, [onClose, opener]);
 
   return (
     <div ref={ref} className="context-menu" role="menu" style={{ left: x, top: y }}>
@@ -52,6 +58,7 @@ export function ContextMenu({
         >
           <span className="check">{item.checked ? '✓' : ''}</span>
           {item.label}
+          {item.shortcut && <kbd className="shortcut">{item.shortcut}</kbd>}
         </button>
       ))}
     </div>

@@ -8,6 +8,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Misc
+.vitest/
 *.log
 .DS_Store
 .vscode/*

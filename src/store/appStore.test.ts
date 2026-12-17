@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, findHit, PPQ, setHit } from '../model';
-import { createAppStore, currentPattern, playbackSnapshot } from './appStore';
+import { createAppStore, currentPattern, isDirty, playbackSnapshot } from './appStore';
 
 function setup() {
   const store = createAppStore(createProject());
@@ -214,5 +214,56 @@ describe('kit rows', () => {
     expect(state().history.present.kit.every((e) => e.visible)).toBe(true);
     state().undo();
     expect(state().history.present.kit.find((e) => e.id === 'ride_bell')?.visible).toBe(false);
+  });
+});
+
+describe('document', () => {
+  it('starts as a new, unchanged project', () => {
+    const { state } = setup();
+    expect(state().filePath).toBeNull();
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('has unsaved changes after an edit, and none once it is undone', () => {
+    const { state } = setup();
+    state().clickCell('kick', 0);
+    expect(isDirty(state())).toBe(true);
+    state().undo();
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('records a save', () => {
+    const { state } = setup();
+    state().clickCell('kick', 0);
+    state().markSaved('C:/songs/demo.tchak', state().history.present);
+    expect(state().filePath).toBe('C:/songs/demo.tchak');
+    expect(isDirty(state())).toBe(false);
+    // Undoing past the save point is a change again.
+    state().undo();
+    expect(isDirty(state())).toBe(true);
+  });
+
+  it('keeps edits made while the file was being written unsaved', () => {
+    const { state } = setup();
+    const written = state().history.present;
+    state().clickCell('kick', 0);
+    state().markSaved('demo.tchak', written);
+    expect(isDirty(state())).toBe(true);
+  });
+
+  it('loads another project with a fresh history and listening state', () => {
+    const { state } = setup();
+    state().clickCell('kick', 0);
+    state().toggleSolo('snare');
+    state().toggleMute('kick');
+    const other = createProject({ name: 'Other' });
+    state().loadProject(other, 'other.tchak');
+    expect(state().history.present).toBe(other);
+    expect(state().history.past).toHaveLength(0);
+    expect(state().currentPatternId).toBe(other.patterns[0]!.id);
+    expect(state().filePath).toBe('other.tchak');
+    expect(state().solo).toEqual([]);
+    expect(state().muted).toEqual([]);
+    expect(isDirty(state())).toBe(false);
   });
 });

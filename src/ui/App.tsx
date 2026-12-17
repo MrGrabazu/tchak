@@ -3,10 +3,13 @@ import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import { currentPattern, playbackSnapshot } from '../store/appStore';
 import { useApp, useAppStore } from '../store/context';
+import { ExportDialog } from './ExportDialog';
+import { FileMenu } from './FileMenu';
 import { Grid } from './Grid';
 import { PatternList } from './PatternList';
 import { SongTimeline } from './SongTimeline';
 import { Transport } from './Transport';
+import { useDocument } from './useDocument';
 import { useShortcuts } from './useShortcuts';
 
 export function App({ engine }: { engine: Engine }) {
@@ -18,6 +21,8 @@ export function App({ engine }: { engine: Engine }) {
   const redo = useApp((s) => s.redo);
   const clearPattern = useApp((s) => s.clearPattern);
   const [playing, setPlaying] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const { name, dirty, newProject, openProject, saveProject, saveProjectAs } = useDocument(engine);
 
   // Every state change is sent to the engine, so edits are heard while playing.
   useEffect(() => {
@@ -45,12 +50,30 @@ export function App({ engine }: { engine: Engine }) {
     else void engine.play();
   }, [engine]);
 
-  const shortcuts = useMemo(() => ({ togglePlay, undo, redo }), [togglePlay, undo, redo]);
+  const fileActions = useMemo(
+    () => ({
+      newProject: () => void newProject(),
+      openProject: () => void openProject(),
+      saveProject: () => void saveProject(),
+      saveProjectAs: () => void saveProjectAs(),
+      exportMidi: () => setExporting(true),
+    }),
+    [newProject, openProject, saveProject, saveProjectAs],
+  );
+
+  const shortcuts = useMemo(
+    () => ({ ...fileActions, togglePlay, undo, redo }),
+    [fileActions, togglePlay, undo, redo],
+  );
   useShortcuts(shortcuts);
 
   return (
     <div className="app">
-      <Transport playing={playing} onTogglePlay={togglePlay} />
+      <Transport
+        playing={playing}
+        onTogglePlay={togglePlay}
+        fileMenu={<FileMenu actions={fileActions} name={name} dirty={dirty} />}
+      />
       <div className="workspace">
         <PatternList />
         <main className="editor">
@@ -82,6 +105,7 @@ export function App({ engine }: { engine: Engine }) {
         </main>
       </div>
       <SongTimeline engine={engine} />
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </div>
   );
 }

@@ -61,11 +61,16 @@ export const fr: Messages = {
   },
   editor: {
     mouseHint: 'Clic : normale → accent → ghost → vide · Maj+clic : accent · Alt+clic : ghost',
-    keyHint: 'Espace : lecture / stop · Ctrl+Z : annuler · Ctrl+Y : rétablir',
+    keyHint:
+      'Espace : lecture / stop · Ctrl+Z : annuler · Ctrl+Y : rétablir · Ctrl+S : enregistrer · Ctrl+O : ouvrir',
     offGrid: 'Hors grille',
   },
   settings: {
     language: 'Langue',
+  },
+  keys: {
+    ctrl: 'Ctrl',
+    shift: 'Maj',
   },
   defaults: {
     projectName: 'Sans titre',
@@ -91,6 +96,41 @@ export const fr: Messages = {
     snare: 'Caisse claire',
     rimshot: 'Rimshot / cross-stick',
     kick: 'Grosse caisse',
+  },
+  file: {
+    menu: 'Fichier',
+    new: 'Nouveau projet',
+    open: 'Ouvrir…',
+    save: 'Enregistrer',
+    saveAs: 'Enregistrer sous…',
+    exportMidi: 'Exporter en MIDI…',
+    projectType: 'Projet Tchak',
+    unsavedMark: 'Modifications non enregistrées',
+    unsavedTitle: 'Modifications non enregistrées',
+    unsavedMessage: 'Enregistrer les modifications de « {name} » ?',
+    saveButton: 'Enregistrer',
+    discardButton: 'Ne pas enregistrer',
+    cancelButton: 'Annuler',
+    discardQuestion: 'Abandonner les modifications non enregistrées de « {name} » ?',
+    openErrorTitle: "Impossible d'ouvrir le fichier",
+    saveErrorTitle: "Impossible d'enregistrer le fichier",
+    systemError: 'Le système indique : {error}',
+  },
+  export: {
+    title: 'Exporter en MIDI',
+    content: 'Contenu',
+    song: 'Morceau entier',
+    songEmpty: "Le morceau est vide : ajoute-lui d'abord des patterns.",
+    pattern: 'Pattern courant : {name}',
+    swing: 'Inclure le swing ({amount} %)',
+    swingHint:
+      "Les notes sont décalées comme tu les entends. Laisse décoché pour régler le swing dans l'autre logiciel.",
+    notes:
+      'Batterie General MIDI sur le canal 10, avec tempo et métrique. Les lignes muettes sont exportées aussi.',
+    midiType: 'Fichier MIDI',
+    drumTrack: 'Batterie',
+    cancel: 'Annuler',
+    confirm: 'Exporter',
   },
   fileError: {
     invalidJson: "Ce fichier n'est pas un projet Tchak valide (JSON illisible).",

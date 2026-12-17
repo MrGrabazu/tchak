@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { canExport, exportMidi, type MidiScope } from '../export/midi';
+import { useI18n } from '../i18n/context';
+import { saveFile, showError } from '../platform/files';
+import { safeFileName } from '../platform/paths';
+import { currentPattern } from '../store/appStore';
+import { useApp } from '../store/context';
+import { documentName } from './useDocument';
+
+export const MIDI_EXTENSION = 'mid';
+
+/** Export MIDI: whole song or current pattern, swing baked in or not. */
+export function ExportDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const project = useApp((s) => s.history.present);
+  const pattern = useApp(currentPattern);
+  const name = useApp(documentName);
+  const songExportable = canExport(project, { kind: 'song' });
+  const [content, setContent] = useState<'song' | 'pattern'>(songExportable ? 'song' : 'pattern');
+  const [withSwing, setWithSwing] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    const scope: MidiScope =
+      content === 'song' ? { kind: 'song' } : { kind: 'pattern', patternId: pattern.id };
+    const bytes = exportMidi(
+      { ...project, name },
+      {
+        scope,
+        swing: withSwing && project.swing > 0,
+        drumTrackName: t('export.drumTrack'),
+      },
+    );
+    const fileName = content === 'song' ? name : `${name} - ${pattern.name}`;
+    setBusy(true);
+    try {
+      const saved = await saveFile(bytes, {
+        type: { name: t('export.midiType'), extensions: [MIDI_EXTENSION] },
+        suggestedName: safeFileName(fileName, t('defaults.projectName')),
+      });
+      if (saved) onClose();
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      await showError(t('file.saveErrorTitle'), t('file.systemError', { error }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="dialog-backdrop"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <form
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-title"
+        // Keys stay in the dialog: Space must not start playback behind it.
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') onClose();
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <h2 id="export-title">{t('export.title')}</h2>
+
+        <fieldset>
+          <legend>{t('export.content')}</legend>
+          <label className="choice">
+            <input
+              type="radio"
+              name="content"
+              checked={content === 'song'}
+              disabled={!songExportable}
+              onChange={() => setContent('song')}
+            />
+            {t('export.song')}
+          </label>
+          {!songExportable && <p className="hint">{t('export.songEmpty')}</p>}
+          <label className="choice">
+            <input
+              type="radio"
+              name="content"
+              checked={content === 'pattern'}
+              onChange={() => setContent('pattern')}
+            />
+            {t('export.pattern', { name: pattern.name })}
+          </label>
+        </fieldset>
+
+        {project.swing > 0 && (
+          <div className="dialog-option">
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={withSwing}
+                onChange={(e) => setWithSwing(e.target.checked)}
+              />
+              {t('export.swing', { amount: project.swing })}
+            </label>
+            <p className="hint">{t('export.swingHint')}</p>
+          </div>
+        )}
+
+        <p className="hint">{t('export.notes')}</p>
+
+        <div className="dialog-buttons">
+          <button type="button" className="text-button" onClick={onClose}>
+            {t('export.cancel')}
+          </button>
+          <button type="submit" className="primary-button" disabled={busy} autoFocus>
+            {t('export.confirm')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
