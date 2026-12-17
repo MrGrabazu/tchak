@@ -51,6 +51,11 @@ export interface Pattern {
    * 4 = 16ths, 6 = 16th sextuplets, 8 = 32nds. Display setting only.
    */
   gridDivision: number;
+  /**
+   * How the bar's units are grouped, e.g. [2, 2, 3] for a 7/8 felt as 2+2+3.
+   * Sums to the time signature's numerator. Absent = default grouping (`defaultGrouping`).
+   */
+  grouping?: number[];
   /** Sorted by tick, then by element. */
   hits: Hit[];
 }
@@ -69,10 +74,15 @@ export interface VelocityMap {
 
 export interface Project {
   name: string;
-  /** Beats per minute (quarter note). */
+  /**
+   * Absolute speed, in quarter notes per minute. The UI shows it in the pattern's beat unit
+   * (dotted quarter in 6/8, eighth in 7/8): see `displayTempo`.
+   */
   tempo: number;
-  /** 0–100 %. */
+  /** 0 = straight, 100 = full triplet feel. */
   swing: number;
+  /** Which notes the swing pairs up: 8ths or 16ths. */
+  swingUnit: 8 | 16;
   velocities: VelocityMap;
   kit: KitElement[];
   patterns: Pattern[];

@@ -1,72 +1,73 @@
-import { useState } from 'react';
-import { LOCALES, LOCALE_NAMES, isLocale } from '../i18n';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
-import { createProject, gridCells, isBuiltInElement, type KitElement } from '../model';
+import { currentPattern, playbackSnapshot } from '../store/appStore';
+import { useApp, useAppStore } from '../store/context';
+import { Grid } from './Grid';
+import { Transport } from './Transport';
+import { useShortcuts } from './useShortcuts';
 
-/** Temporary milestone 0 screen: checks the model and translations are wired to the UI. */
-export function App() {
-  const { t, locale, setLocale } = useI18n();
-  const [project] = useState(() =>
-    createProject({
-      name: t('defaults.projectName'),
-      firstPatternName: t('defaults.firstPattern'),
-    }),
-  );
-  const pattern = project.patterns[0];
+export function App({ engine }: { engine: Engine }) {
+  const { t } = useI18n();
+  const store = useAppStore();
+  const pattern = useApp(currentPattern);
+  const undo = useApp((s) => s.undo);
+  const redo = useApp((s) => s.redo);
+  const clearPattern = useApp((s) => s.clearPattern);
+  const [playing, setPlaying] = useState(false);
 
-  const elementName = (e: KitElement) =>
-    e.name ?? (isBuiltInElement(e.id) ? t(`kit.${e.id}`) : e.id);
+  // Every state change is sent to the engine, so edits are heard while playing.
+  useEffect(() => {
+    const sync = () => engine.load(playbackSnapshot(store.getState()));
+    sync();
+    return store.subscribe(sync);
+  }, [engine, store]);
+
+  useEffect(() => () => engine.stop(), [engine]);
+
+  const togglePlay = useCallback(() => {
+    if (engine.playing) {
+      engine.stop();
+      setPlaying(false);
+    } else {
+      setPlaying(true);
+      engine.play().catch(() => setPlaying(false));
+    }
+  }, [engine]);
+
+  const shortcuts = useMemo(() => ({ togglePlay, undo, redo }), [togglePlay, undo, redo]);
+  useShortcuts(shortcuts);
 
   return (
-    <main className="app">
-      <header className="transport">
-        <div className="logo">
-          tch<span>a</span>k
+    <div className="app">
+      <Transport playing={playing} onTogglePlay={togglePlay} />
+      <main className="editor">
+        <div className="editor-header">
+          <h1>{pattern.name}</h1>
+          <button className="text-button" onClick={clearPattern}>
+            {t('transport.clear')}
+          </button>
         </div>
-        <span className="tagline">{t('app.tagline')}</span>
-        <div className="spacer" />
-        <label className="field">
-          {t('settings.language')}
-          <select
-            value={locale}
-            onChange={(e) => isLocale(e.target.value) && setLocale(e.target.value)}
-          >
-            {LOCALES.map((l) => (
-              <option key={l} value={l}>
-                {LOCALE_NAMES[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </header>
-      <section className="placeholder">
-        <h1>{t('app.milestoneTitle')}</h1>
-        <p>
-          {t('app.summary', {
-            name: project.name,
-            tempo: project.tempo,
-            count: project.kit.length,
-          })}
-        </p>
-        {pattern && (
-          <p>
-            {t('app.patternSummary', {
-              name: pattern.name,
-              bars: pattern.bars,
-              cells: gridCells(pattern),
-            })}
-          </p>
-        )}
-        <ul className="kit">
-          {project.kit.map((e) => (
-            <li key={e.id}>
-              <span>{elementName(e)}</span>
-              <code>{e.midiNote}</code>
-            </li>
-          ))}
-        </ul>
-        <p className="next">{t('app.next')}</p>
-      </section>
-    </main>
+        <Grid engine={engine} />
+        <footer className="editor-footer">
+          <div className="legend">
+            <span>
+              <i className="dot accent" />
+              {t('velocity.accent')}
+            </span>
+            <span>
+              <i className="dot normal" />
+              {t('velocity.normal')}
+            </span>
+            <span>
+              <i className="dot ghost" />
+              {t('velocity.ghost')}
+            </span>
+          </div>
+          <p className="hint">{t('editor.mouseHint')}</p>
+          <p className="hint">{t('editor.keyHint')}</p>
+        </footer>
+      </main>
+    </div>
   );
 }

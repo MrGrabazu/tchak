@@ -1,16 +1,36 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { WebAudioEngine } from './engine/webAudioEngine';
+import { translate } from './i18n';
 import { I18nProvider } from './i18n/I18nProvider';
+import { loadLocale } from './i18n/storage';
+import { basicRockGroove, createProject } from './model';
+import { createAppStore } from './store/appStore';
+import { StoreContext } from './store/context';
 import { App } from './ui/App';
 import './ui/styles.css';
+
+const locale = loadLocale();
+
+// Until projects can be saved (milestone 3), every launch starts from a basic rock beat.
+const project = createProject({
+  name: translate(locale, 'defaults.projectName'),
+  firstPatternName: translate(locale, 'defaults.firstPattern'),
+});
+project.patterns = project.patterns.map(basicRockGroove);
+
+const store = createAppStore(project);
+const engine = new WebAudioEngine();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element not found');
 
 createRoot(root).render(
   <StrictMode>
-    <I18nProvider>
-      <App />
+    <I18nProvider initialLocale={locale}>
+      <StoreContext.Provider value={store}>
+        <App engine={engine} />
+      </StoreContext.Provider>
     </I18nProvider>
   </StrictMode>,
 );

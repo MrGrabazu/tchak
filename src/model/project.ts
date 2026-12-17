@@ -1,5 +1,5 @@
 import { createDefaultKit, DEFAULT_VELOCITIES } from './kit';
-import { patternLength } from './time';
+import { gridStep, patternLength } from './time';
 import type {
   Hit,
   Pattern,
@@ -53,6 +53,7 @@ export function createProject(opts: ProjectOptions = {}): Project {
     name: opts.name ?? 'Untitled',
     tempo: 96,
     swing: 0,
+    swingUnit: 16,
     velocities: { ...DEFAULT_VELOCITIES },
     kit: createDefaultKit(),
     patterns: [pattern],
@@ -81,6 +82,26 @@ export function setHit(
   const others = pattern.hits.filter((h) => !(h.element === element && h.tick === tick));
   const hits = velocity === null ? others : [...others, { element, tick, velocity }];
   return { ...pattern, hits: hits.sort(compareHits) };
+}
+
+/**
+ * The hit shown in a grid cell: the one exactly on the cell, otherwise the first one within
+ * half a cell (off-grid hits recorded live, or placed with another grid).
+ */
+export function hitInCell(
+  pattern: Pattern,
+  element: string,
+  cell: number,
+  gridDivision = pattern.gridDivision,
+): Hit | undefined {
+  const step = gridStep(gridDivision);
+  const tick = cell * step;
+  return (
+    findHit(pattern, element, tick) ??
+    pattern.hits.find(
+      (h) => h.element === element && h.tick >= tick - step / 2 && h.tick < tick + step / 2,
+    )
+  );
 }
 
 /** Mouse click cycle: empty → normal → accent → ghost → empty. */
@@ -122,6 +143,13 @@ export function duplicatePattern(project: Project, patternId: string, name?: str
   const patterns = [...project.patterns];
   patterns.splice(index + 1, 0, copy);
   return { ...project, patterns };
+}
+
+/** Stroke level closest to a velocity (raw velocities from an electronic kit included). */
+export function velocityLevel(v: Velocity, map: VelocityMap): VelocityLevel {
+  if (typeof v !== 'number') return v;
+  const levels: VelocityLevel[] = ['ghost', 'normal', 'accent'];
+  return levels.reduce((best, l) => (Math.abs(map[l] - v) < Math.abs(map[best] - v) ? l : best));
 }
 
 /** MIDI velocity 1–127 of a hit. */

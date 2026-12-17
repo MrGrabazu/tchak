@@ -28,9 +28,16 @@
 - Opérations du modèle **pures** (`src/model/project.ts`) pour l'annuler/rétablir.
 - Fichier `.tchak` = JSON `{ app: "tchak", format: 1, project }`.
 
+- **Modificateurs clavier** : touche seule = coup normal de l'élément, `Alt` + touche = ghost note du même élément, `Shift` + touche = accent. Validé le 17/12/2026. À vérifier au jalon 4 : `Alt` sous Windows (menus, AltGr AZERTY = Ctrl+Alt) ; prévenir l'utilisateur si ça pose problème.
+
+- **Métronome / tempo** (validé le 17/12/2026, `src/model/metronome.ts`) : x/4 = un clic par noire ; 6/8, 9/8, 12/8 = un clic par noire pointée, tempo affiché en noires pointées, option « clic sur chaque croche » ; x/8 boiteux (5/8, 7/8…) = chaque croche, accent en début de groupe (`Pattern.grouping`, défaut 2+2+3). `Project.tempo` reste en noires/minute (vitesse absolue), l'UI convertit (`displayTempo`).
+- **Swing** : `Project.swing` 0–100 (100 = feeling triolet), `Project.swingUnit` 8 ou 16 ; appliqué à la lecture seulement, jamais au métronome ni aux données.
+- **Historique** : `src/store/history.ts` (annuler/rétablir, fusion des changements continus via une clé). Le métronome est une préférence d'écoute, hors historique.
+
 ## En attente
-- Modificateur ghost (`Alt` problématique sous Windows / AltGr AZERTY).
-- Métronome en 6/8 (2 ou 6 clics), langue de l'UI, marque de batterie électronique.
+- Marque / module de batterie électronique.
 
 ## Avancement
-- Jalon 0 (socle) : fait. Prochain : jalon 1 (grille cliquable + lecture Web Audio).
+- Jalon 0 (socle) : fait.
+- Jalon 1 (grille + lecture) : codé le 17/12/2026 — grille cliquable (cycle, Maj/Alt+clic, frappes hors grille signalées), transport (tempo, swing, métrique, mesures, grille, métronome), moteur Web Audio avec sons synthétisés provisoires, annuler/rétablir, raccourcis (Espace, Ctrl+Z/Y), groove rock au démarrage. Pas encore testé en vrai (Node 21).
+- Prochain : jalon 2 (plusieurs patterns, morceau, solo/mute/masquer).
