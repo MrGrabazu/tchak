@@ -2,7 +2,7 @@
 
 ## Règles de travail (imposées par l'utilisateur)
 - **Tout en local.** Aucun artifact / page / doc en ligne (pas de claude-artifacts, Claude Docs, etc.). Les livrables de travail (plans, maquettes, notes) vont dans `.cache/`.
-- **Jamais versionnés** (dans `.gitignore`) : `.cache/` et `Tchak - conception.md`. Ils restent sur cet ordinateur uniquement ; ne jamais les commiter ni les pousser.
+- **`.cache/` n'est jamais versionné** (dans `.gitignore`) : il reste sur cet ordinateur uniquement ; ne jamais commiter ni pousser son contenu. Tout ce qu'on partage en local (conception, plans, maquettes) va dedans.
 - **Fichiers : uniquement les outils de base** Read / Write / Edit. Pas de Python, sed, scripts ou autre outil « fancy » pour lire/écrire/modifier des fichiers (évite les demandes de permission).
 - **Git : compte `MrGrabazu` uniquement** pour commit et push.
   - Config locale du dépôt : `user.name = MrGrabazu`, `user.email = 342569694+MrGrabazu@users.noreply.github.com`, `credential.username = MrGrabazu`.
@@ -11,7 +11,7 @@
 - Langue : français.
 
 ## Projet
-- Spec : `Tchak - conception.md` (v0.2, local, non versionné). App desktop de composition batterie : grille, patterns, morceau, export MIDI.
+- Spec : `.cache/Tchak - conception.md` (v0.2). App desktop de composition batterie : grille, patterns, morceau, export MIDI.
 - Plan proposé : `.cache/PLAN.md`. Maquettes cliquables : `.cache/maquettes/index.html`.
 - Stack prévue : Tauri 2 + React + TypeScript + Vite ; moteur Web Audio d'abord derrière une interface `Engine`, Rust (cpal/midir/midly) en v2.
 
