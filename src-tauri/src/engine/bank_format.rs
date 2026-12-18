@@ -8,7 +8,7 @@
 //! per variant: u32 channels (1 or 2), u32 frames, f32 × frames × channels
 //! ```
 
-use super::mixer::{Bank, Layer, Sample, Sound};
+use super::mixer::{Bank, Sample, Sound, Zone};
 
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -46,17 +46,19 @@ pub fn parse_bank(bytes: &[u8]) -> Result<Bank, String> {
     let mut r = Reader { bytes, pos: 0 };
     let sound_count = r.count(1024, "sounds")?;
     let mut sounds = Vec::with_capacity(sound_count);
+    let mut samples = Vec::new();
     for _ in 0..sound_count {
         let velocity_curve = r.f32()?;
         let gain = r.f32()?;
         let group = r.u32()?;
         let off_by = r.u32()?;
         let layer_count = r.count(128, "layers")?;
+        // (max velocity, first sample index, variant count)
         let mut layers = Vec::with_capacity(layer_count);
         for _ in 0..layer_count {
-            let max_velocity = r.u32()?.min(127) as u8;
+            let max_velocity = r.u32()?.clamp(1, 127) as u8;
             let variant_count = r.count(64, "variants")?;
-            let mut variants = Vec::with_capacity(variant_count);
+            layers.push((max_velocity, samples.len(), variant_count));
             for _ in 0..variant_count {
                 let channels = r.u32()? as usize;
                 if channels != 1 && channels != 2 {
@@ -65,27 +67,36 @@ pub fn parse_bank(bytes: &[u8]) -> Result<Bank, String> {
                 let frames = r.count(48_000 * 60, "frames")?;
                 let raw = r.take(frames * channels * 4)?;
                 let (words, _) = raw.as_chunks::<4>();
-                let data: Box<[f32]> = words.iter().map(|b| f32::from_le_bytes(*b)).collect();
-                variants.push(Sample { channels, data });
+                let data: Vec<f32> = words.iter().map(|b| f32::from_le_bytes(*b)).collect();
+                samples.push(Sample::from_f32(channels, &data));
             }
-            layers.push(Layer {
-                max_velocity,
-                variants,
-            });
         }
-        layers.sort_by_key(|l| l.max_velocity);
-        sounds.push(Sound {
-            layers,
-            velocity_curve,
-            gain,
-            group,
-            off_by,
-        });
+        // Layers cover the velocities above the previous one; variants play in turn.
+        layers.sort_by_key(|l| l.0);
+        let mut zones = Vec::new();
+        let mut lo_velocity = 1;
+        for (max_velocity, first, count) in layers {
+            for j in 0..count {
+                zones.push(Zone {
+                    lo_velocity,
+                    hi_velocity: max_velocity,
+                    seq_length: count as u32,
+                    seq_position: j as u32 + 1,
+                    gain,
+                    velocity_curve,
+                    group,
+                    off_by,
+                    ..Zone::new(first + j)
+                });
+            }
+            lo_velocity = max_velocity.saturating_add(1);
+        }
+        sounds.push(Sound { zones });
     }
     if r.pos != bytes.len() {
         return Err("Sound bank has trailing bytes".into());
     }
-    Ok(Bank::new(sounds))
+    Ok(Bank::new(sounds, samples))
 }
 
 #[cfg(test)]
@@ -120,14 +131,18 @@ mod tests {
     #[test]
     fn reads_a_bank() {
         let bank = parse_bank(&one_sound(&[0.25, -0.5, 1.0])).unwrap();
-        let sound = &bank.sounds[0];
+        let zone = &bank.sounds[0].zones[0];
         assert_eq!(
-            (sound.velocity_curve, sound.gain, sound.group, sound.off_by),
+            (zone.velocity_curve, zone.gain, zone.group, zone.off_by),
             (1.4, 0.5, 2, 0)
         );
-        let sample = &sound.layers[0].variants[0];
+        assert_eq!(
+            (zone.lo_velocity, zone.hi_velocity, zone.seq_length),
+            (1, 127, 1)
+        );
+        let sample = &bank.samples[zone.sample];
         assert_eq!(sample.channels, 1);
-        assert_eq!(&*sample.data, &[0.25, -0.5, 1.0]);
+        assert_eq!(&*sample.data, &[8192, -16384, 32767]);
     }
 
     #[test]

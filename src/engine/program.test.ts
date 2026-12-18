@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createPattern, createProject, PPQ, setHit } from '../model';
 import { compileCountIn, compileProgram } from './program';
-import { encodeBank, soundOfClick, soundOfElement, SYNTH_VOICES } from './synthBank';
+import {
+  CLICK_BASE,
+  encodeBank,
+  sampledSoundOf,
+  soundOfClick,
+  synthSoundOf as soundOfElement,
+  SYNTH_VOICES,
+} from './synthBank';
 import type { PlaybackSnapshot } from './types';
 
 function snapshot(overrides: Partial<PlaybackSnapshot> = {}): PlaybackSnapshot {
@@ -50,6 +57,20 @@ describe('compileProgram', () => {
   it('plays custom elements with the closest synthesized voice', () => {
     expect(soundOfElement({ id: 'note_35', midiNote: 35 })).toBe(kick);
     expect(soundOfElement({ id: 'note_56', midiNote: 56 })).toBe(SYNTH_VOICES.indexOf('perc'));
+  });
+
+  it('plays MIDI notes with a sampled kit, and keeps the synthesized clicks', () => {
+    const program = compileProgram(
+      snapshot({ metronome: { enabled: true, clickEveryEighth: false } }),
+      sampledSoundOf,
+    );
+    expect(program.events.filter(([, sound]) => sound < CLICK_BASE)).toEqual([
+      [0, 36, 120],
+      [PPQ, 38, 90],
+      [4 * PPQ, 36, 120],
+      [5 * PPQ, 38, 90],
+    ]);
+    expect(program.events.some(([, sound]) => sound === CLICK_BASE)).toBe(true);
   });
 
   it('is empty for an empty sequence', () => {

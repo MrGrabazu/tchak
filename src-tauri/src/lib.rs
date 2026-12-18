@@ -2,6 +2,7 @@
 //! engine.
 
 mod engine;
+mod kits;
 mod midi;
 
 use std::path::Path;
@@ -75,6 +76,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(midi::MidiState::default())
         .manage(engine::EngineState::default())
+        .manage(kits::KitsState::default())
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             read_binary_file,
@@ -90,7 +92,14 @@ pub fn run() {
             engine::engine_stop,
             engine::engine_hit,
             engine::engine_pad_sounds,
-            engine::engine_status
+            engine::engine_status,
+            kits::kits_list,
+            kits::kit_download,
+            kits::kit_cancel,
+            kits::kit_delete,
+            kits::kit_add,
+            kits::kit_load,
+            kits::kit_unload
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tchak");

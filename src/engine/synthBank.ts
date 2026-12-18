@@ -1,5 +1,5 @@
 /**
- * The built-in synthesized kit as a sound bank for the native engine: every voice of
+ * The built-in synthesized kit as sound banks for the native engine: every voice of
  * `DrumSynth` is rendered once (offline, at full velocity), and the engine scales the loudness
  * by velocity with the synth's own curve. Encoded in the binary format read by
  * `src-tauri/src/engine/bank_format.rs`.
@@ -7,9 +7,12 @@
 import { BUILT_IN_ELEMENTS, type ClickLevel, type KitElement } from '../model';
 import { DrumSynth, voiceFor, type VoiceId } from './synth';
 
-/** Order of the sounds in the bank: the voices, then the metronome clicks. */
+/** Order of the sounds in the kit bank. */
 export const SYNTH_VOICES: readonly VoiceId[] = [...BUILT_IN_ELEMENTS, 'perc'];
+/** Order of the sounds in the click bank (always the synthesized clicks). */
 export const CLICK_LEVELS: readonly ClickLevel[] = ['strong', 'medium', 'weak'];
+/** Sound numbers from this one on are clicks (`CLICK_BASE` in `mixer.rs`). */
+export const CLICK_BASE = 1000;
 
 /** Loudness = (velocity / 127) ^ 1.4, as in `DrumSynth.play`. */
 const SYNTH_VELOCITY_CURVE = 1.4;
@@ -18,12 +21,17 @@ const RENDER_SECONDS = 2;
 /** Samples quieter than this at the end are cut. */
 const SILENCE = 1e-4;
 
-export function soundOfElement(element: Pick<KitElement, 'id' | 'midiNote'>): number {
-  return SYNTH_VOICES.indexOf(voiceFor(element));
-}
+/** Which sound an element plays. */
+export type SoundOf = (element: Pick<KitElement, 'id' | 'midiNote'>) => number;
+
+/** With the built-in sounds: the synthesized voice. */
+export const synthSoundOf: SoundOf = (element) => SYNTH_VOICES.indexOf(voiceFor(element));
+
+/** With a sampled (SFZ) kit: one sound per MIDI note, so the element's note. */
+export const sampledSoundOf: SoundOf = (element) => element.midiNote;
 
 export function soundOfClick(level: ClickLevel): number {
-  return SYNTH_VOICES.length + CLICK_LEVELS.indexOf(level);
+  return CLICK_BASE + CLICK_LEVELS.indexOf(level);
 }
 
 /** Renders one sound offline, mono, with the trailing silence cut. */
@@ -74,8 +82,10 @@ export function encodeBank(sounds: readonly BankSound[]): Uint8Array {
   return new Uint8Array(view.buffer);
 }
 
-/** Renders the synthesized kit and the clicks at `sampleRate`. */
-export async function renderSynthBank(sampleRate: number): Promise<Uint8Array> {
+/** Renders the synthesized kit and the clicks at `sampleRate`: two banks. */
+export async function renderSynthBanks(
+  sampleRate: number,
+): Promise<{ voices: Uint8Array; clicks: Uint8Array }> {
   const voices = await Promise.all(
     SYNTH_VOICES.map((voice) =>
       render(sampleRate, (synth, out) => synth.play(voice, 0, 127, out)).then((samples) => ({
@@ -92,5 +102,5 @@ export async function renderSynthBank(sampleRate: number): Promise<Uint8Array> {
       })),
     ),
   );
-  return encodeBank([...voices, ...clicks]);
+  return { voices: encodeBank(voices), clicks: encodeBank(clicks) };
 }

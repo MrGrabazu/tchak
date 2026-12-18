@@ -13,12 +13,14 @@ export function InputBar({
   onToggleRecord,
   onOpenMapping,
   onOpenMidi,
+  onOpenSounds,
 }: {
   recording: boolean;
   countIn: CountIn | null;
   onToggleRecord: () => void;
   onOpenMapping: () => void;
   onOpenMidi: () => void;
+  onOpenSounds: () => void;
 }) {
   const { t } = useI18n();
   const midiStatus = useStore(midiStore, (s) => s.status);
@@ -120,6 +122,9 @@ export function InputBar({
 
         <div className="spacer" />
 
+        <button className="text-button" onClick={onOpenSounds}>
+          {t('input.sounds')}
+        </button>
         <button className="text-button" onClick={onOpenMidi} title={t(`midi.status.${midiStatus}`)}>
           <span className={`midi-dot ${midiStatus}`} aria-hidden="true" />
           {t('input.drumKit')}

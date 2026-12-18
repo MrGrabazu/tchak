@@ -18,6 +18,8 @@ import { useDocument, type OpenedMidi } from './useDocument';
 import { useDrumKeys } from './useDrumKeys';
 import { useKeyboardLayout } from './useKeyboardLayout';
 import { useMidiDrums } from './useMidiDrums';
+import { SoundsDialog } from './SoundsDialog';
+import { useSoundKits } from './useSoundKits';
 import { useRecorder } from './useRecorder';
 import { useShortcuts } from './useShortcuts';
 
@@ -36,6 +38,9 @@ export function App({ engine }: { engine: Engine }) {
   const [exporting, setExporting] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [midiSettings, setMidiSettings] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
+  const openSounds = useCallback(() => setSoundsOpen(true), []);
+  useSoundKits(engine, openSounds);
   /** Grid (editing) or drum score (reading, printing). */
   const [view, setView] = useState<'grid' | 'score'>('grid');
   const [importing, setImporting] = useState<OpenedMidi | null>(null);
@@ -151,6 +156,7 @@ export function App({ engine }: { engine: Engine }) {
             onToggleRecord={toggleRecord}
             onOpenMapping={() => setMapping(true)}
             onOpenMidi={() => setMidiSettings(true)}
+            onOpenSounds={openSounds}
           />
           {view === 'grid' ? (
             <Grid engine={engine} layout={layout} />
@@ -190,6 +196,7 @@ export function App({ engine }: { engine: Engine }) {
       )}
       {mapping && <KeyMappingDialog layout={layout} onClose={() => setMapping(false)} />}
       {midiSettings && <MidiDialog engine={engine} onClose={() => setMidiSettings(false)} />}
+      {soundsOpen && <SoundsDialog engine={engine} onClose={() => setSoundsOpen(false)} />}
     </div>
   );
 }

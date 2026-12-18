@@ -60,6 +60,17 @@ impl Engine {
             .map_err(|_| "Audio engine is not responding".to_string())
     }
 
+    pub fn send_bank(&self, bank: mixer::Bank, clicks: bool) -> Result<(), String> {
+        self.send(Command::Bank {
+            bank: Box::new(bank),
+            clicks,
+        })
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.info.sample_rate
+    }
+
     fn clock(&self) -> Clock {
         *self.clock.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -284,7 +295,8 @@ pub fn engine_start(app: AppHandle, state: State<EngineState>) -> Result<EngineI
     Ok(info)
 }
 
-/// Replaces the sounds (binary bank, see `bank_format`).
+/// Replaces the kit sounds, or the metronome clicks with the header `x-bank: clicks`
+/// (binary bank, see `bank_format`).
 #[tauri::command]
 pub fn engine_load_sounds(
     request: tauri::ipc::Request,
@@ -293,8 +305,12 @@ pub fn engine_load_sounds(
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected a binary sound bank".into());
     };
+    let clicks = request
+        .headers()
+        .get("x-bank")
+        .is_some_and(|v| v.as_bytes() == b"clicks");
     let bank = bank_format::parse_bank(bytes)?;
-    state.engine()?.send(Command::Bank(Box::new(bank)))
+    state.engine()?.send_bank(bank, clicks)
 }
 
 /// An event as the page sends it: `[tick, sound, velocity]`.

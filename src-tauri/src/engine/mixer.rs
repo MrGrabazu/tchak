@@ -1,74 +1,139 @@
-//! Sample playback in the audio thread: a bank of sounds and a fixed pool of voices.
+//! Sample playback in the audio thread: banks of sounds and a fixed pool of voices.
+//!
+//! A sound is a set of zones, as in SFZ: each zone plays one sample for a velocity range, a
+//! round-robin position and a random range. One hit can start several zones at once (one per
+//! microphone of a multi-mic kit).
 //!
 //! Real-time rules: `trigger` and `render` never allocate, lock or block. The voice pool is
 //! allocated once; samples are decoded (and resampled to the output rate) before they reach
-//! the audio thread.
+//! the audio thread. Samples are kept as 16-bit integers: half the memory of floats, and far
+//! below what can be heard.
 
-/// Interleaved audio at the output sample rate.
+/// Interleaved 16-bit audio at the output sample rate.
 #[derive(Debug)]
 pub struct Sample {
     /// 1 (mono, played on both sides) or 2 (stereo).
     pub channels: usize,
-    pub data: Box<[f32]>,
+    pub data: Box<[i16]>,
 }
 
 impl Sample {
     pub fn frames(&self) -> usize {
         self.data.len() / self.channels.max(1)
     }
+
+    /// Converts floats in [-1, 1] (clamped).
+    pub fn from_f32(channels: usize, data: &[f32]) -> Self {
+        let data = data
+            .iter()
+            .map(|x| (x.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16)
+            .collect();
+        Self { channels, data }
+    }
 }
 
-/// The recordings of one velocity range; variants are played in turn (round robin).
-#[derive(Debug)]
-pub struct Layer {
-    /// Highest velocity played by this layer (layers are sorted by it).
-    pub max_velocity: u8,
-    pub variants: Vec<Sample>,
-}
-
-#[derive(Debug)]
-pub struct Sound {
-    pub layers: Vec<Layer>,
-    /// Loudness follows `(velocity / 127) ^ curve`; 0 = same loudness at every velocity
-    /// (sampled layers already sound louder or softer).
-    pub velocity_curve: f32,
+/// One sample, and when it plays.
+#[derive(Clone, Debug)]
+pub struct Zone {
+    /// Index in `Bank::samples`.
+    pub sample: usize,
+    pub lo_velocity: u8,
+    pub hi_velocity: u8,
+    /// Round robin: plays on hit `seq_position` (1-based) of every `seq_length` hits.
+    pub seq_length: u32,
+    pub seq_position: u32,
+    /// Random round robin: plays when the hit's random number is in `[lo_rand, hi_rand)`.
+    pub lo_rand: f32,
+    pub hi_rand: f32,
+    /// Linear gain.
     pub gain: f32,
-    /// Choke group this sound belongs to (0 = none).
+    /// Loudness follows `(velocity / 127) ^ curve`; 0 = same loudness at every velocity.
+    pub velocity_curve: f32,
+    /// Choke group this zone belongs to (0 = none).
     pub group: u32,
-    /// Stopped when a sound of this group starts (0 = never): an open hi-hat is cut by the
+    /// Stopped when a zone of this group starts (0 = never): an open hi-hat is cut by the
     /// closed hi-hat and the pedal.
     pub off_by: u32,
+}
+
+impl Zone {
+    /// A zone playing `sample` at every velocity.
+    pub fn new(sample: usize) -> Self {
+        Self {
+            sample,
+            lo_velocity: 1,
+            hi_velocity: 127,
+            seq_length: 1,
+            seq_position: 1,
+            lo_rand: 0.0,
+            hi_rand: 1.0,
+            gain: 1.0,
+            velocity_curve: 0.0,
+            group: 0,
+            off_by: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Sound {
+    pub zones: Vec<Zone>,
 }
 
 #[derive(Debug, Default)]
 pub struct Bank {
     pub sounds: Vec<Sound>,
-    /// Next variant to play, per sound.
-    round_robin: Vec<usize>,
+    pub samples: Vec<Sample>,
+    /// Hits played so far, per sound (round robin).
+    hits: Vec<u32>,
+    random: u32,
 }
 
 impl Bank {
-    pub fn new(sounds: Vec<Sound>) -> Self {
-        let round_robin = vec![0; sounds.len()];
+    pub fn new(sounds: Vec<Sound>, samples: Vec<Sample>) -> Self {
+        let hits = vec![0; sounds.len()];
         Self {
             sounds,
-            round_robin,
+            samples,
+            hits,
+            random: 0x9e37_79b9,
         }
+    }
+
+    /// Memory used by the samples, in bytes.
+    pub fn sample_bytes(&self) -> usize {
+        self.samples.iter().map(|s| s.data.len() * 2).sum()
+    }
+
+    /// Next number in [0, 1) (xorshift: no allocation, no lock).
+    fn next_random(&mut self) -> f32 {
+        let mut x = self.random;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.random = x;
+        (x >> 8) as f32 / (1u32 << 24) as f32
     }
 }
 
-/// Voices that can sound at once. A busy kit with long cymbals stays far below this.
-pub const MAX_VOICES: usize = 128;
+/// Sounds from this index on are metronome clicks (second bank).
+pub const CLICK_BASE: u16 = 1000;
+
+/// Voices that can sound at once. A busy multi-mic kit with long cymbals stays below this.
+pub const MAX_VOICES: usize = 256;
 /// A choked voice fades out over this long, to avoid a click.
 const CHOKE_SECONDS: f32 = 0.005;
 pub const MASTER_GAIN: f32 = 0.8;
+const I16_SCALE: f32 = 1.0 / i16::MAX as f32;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Voice {
     active: bool,
+    /// 0 = kit, 1 = clicks.
+    bank: usize,
     sound: usize,
-    layer: usize,
-    variant: usize,
+    zone: usize,
+    sample: usize,
     /// Next frame of the sample.
     position: usize,
     /// Frames of the current block to wait before starting (sample-accurate start).
@@ -87,6 +152,9 @@ pub struct Mixer {
     choke_step: f32,
 }
 
+/// The kit (sounds by index) and the metronome clicks (`CLICK_BASE` + index).
+pub type Banks = [Box<Bank>; 2];
+
 impl Mixer {
     pub fn new(sample_rate: f32) -> Self {
         Self {
@@ -96,10 +164,12 @@ impl Mixer {
         }
     }
 
-    /// Cuts every voice at once (a new bank replaces the sounds they play).
-    pub fn silence(&mut self) {
+    /// Cuts the voices of a bank at once (a new bank replaces the sounds they play).
+    pub fn silence(&mut self, bank: usize) {
         for voice in &mut self.voices {
-            voice.active = false;
+            if voice.bank == bank {
+                voice.active = false;
+            }
         }
     }
 
@@ -108,46 +178,11 @@ impl Mixer {
         self.voices.iter().filter(|v| v.active).count()
     }
 
-    /// Starts `sound` at `offset` frames into the next rendered block.
-    pub fn trigger(&mut self, bank: &mut Bank, sound: usize, velocity: u8, offset: usize) {
-        let Some(s) = bank.sounds.get(sound) else {
-            return;
-        };
-        let velocity = velocity.clamp(1, 127);
-        let Some(layer) = s
-            .layers
+    fn free_voice(&self) -> usize {
+        self.voices
             .iter()
-            .position(|l| l.max_velocity >= velocity)
-            .or(s.layers.len().checked_sub(1))
-        else {
-            return;
-        };
-        let variants = s.layers[layer].variants.len();
-        if variants == 0 {
-            return;
-        }
-        let variant = bank.round_robin[sound] % variants;
-        bank.round_robin[sound] = (variant + 1) % variants;
-
-        if s.group != 0 {
-            for voice in &mut self.voices {
-                if voice.active
-                    && bank.sounds[voice.sound].off_by == s.group
-                    && voice.fade_step == 0.0
-                {
-                    voice.fade_step = self.choke_step;
-                }
-            }
-        }
-
-        let loudness = if s.velocity_curve > 0.0 {
-            (velocity as f32 / 127.0).powf(s.velocity_curve)
-        } else {
-            1.0
-        };
-        let index = match self.voices.iter().position(|v| !v.active) {
-            Some(free) => free,
-            None => {
+            .position(|v| !v.active)
+            .unwrap_or_else(|| {
                 // All busy: replace the oldest.
                 let (oldest, _) = self
                     .voices
@@ -156,25 +191,77 @@ impl Mixer {
                     .min_by_key(|(_, v)| v.age)
                     .unwrap();
                 oldest
+            })
+    }
+
+    /// Starts `sound` at `offset` frames into the next rendered block.
+    pub fn trigger(&mut self, banks: &mut Banks, sound: u16, velocity: u8, offset: usize) {
+        let (which, index) = if sound >= CLICK_BASE {
+            (1, (sound - CLICK_BASE) as usize)
+        } else {
+            (0, sound as usize)
+        };
+        let bank = &mut banks[which];
+        if index >= bank.sounds.len() {
+            return;
+        }
+        let velocity = velocity.clamp(1, 127);
+        let hit = bank.hits[index];
+        bank.hits[index] = hit.wrapping_add(1);
+        let random = bank.next_random();
+        let bank = &*bank;
+        let plays = |z: &Zone| {
+            (z.lo_velocity..=z.hi_velocity).contains(&velocity)
+                && hit % z.seq_length.max(1) + 1 == z.seq_position
+                && random >= z.lo_rand
+                && random < z.hi_rand
+        };
+
+        // Chokes first, so a zone never chokes a voice started by the same hit.
+        for zone in bank.sounds[index].zones.iter().filter(|z| plays(z)) {
+            if zone.group == 0 {
+                continue;
             }
-        };
-        self.started += 1;
-        self.voices[index] = Voice {
-            active: true,
-            sound,
-            layer,
-            variant,
-            position: 0,
-            delay: offset,
-            gain: loudness * s.gain,
-            fade_step: 0.0,
-            fade: 1.0,
-            age: self.started,
-        };
+            for voice in &mut self.voices {
+                if voice.active
+                    && voice.bank == which
+                    && voice.fade_step == 0.0
+                    && banks_zone(bank, voice).is_some_and(|z| z.off_by == zone.group)
+                {
+                    voice.fade_step = self.choke_step;
+                }
+            }
+        }
+
+        for (zone_index, zone) in bank.sounds[index].zones.iter().enumerate() {
+            if !plays(zone) || zone.sample >= bank.samples.len() {
+                continue;
+            }
+            let loudness = if zone.velocity_curve > 0.0 {
+                (velocity as f32 / 127.0).powf(zone.velocity_curve)
+            } else {
+                1.0
+            };
+            let slot = self.free_voice();
+            self.started += 1;
+            self.voices[slot] = Voice {
+                active: true,
+                bank: which,
+                sound: index,
+                zone: zone_index,
+                sample: zone.sample,
+                position: 0,
+                delay: offset,
+                gain: loudness * zone.gain * I16_SCALE,
+                fade_step: 0.0,
+                fade: 1.0,
+                age: self.started,
+            };
+        }
     }
 
     /// Mixes the voices into `out` (interleaved, `channels` per frame), replacing its content.
-    pub fn render(&mut self, bank: &Bank, out: &mut [f32], channels: usize) {
+    pub fn render(&mut self, banks: &Banks, out: &mut [f32], channels: usize) {
         out.fill(0.0);
         let channels = channels.max(1);
         let frames = out.len() / channels;
@@ -182,12 +269,7 @@ impl Mixer {
             if !voice.active {
                 continue;
             }
-            let Some(sample) = bank
-                .sounds
-                .get(voice.sound)
-                .and_then(|s| s.layers.get(voice.layer))
-                .and_then(|l| l.variants.get(voice.variant))
-            else {
+            let Some(sample) = banks[voice.bank].samples.get(voice.sample) else {
                 voice.active = false;
                 continue;
             };
@@ -201,11 +283,11 @@ impl Mixer {
                 }
                 let gain = voice.gain * voice.fade;
                 let (left, right) = if sample.channels == 1 {
-                    let x = sample.data[voice.position];
+                    let x = sample.data[voice.position] as f32;
                     (x, x)
                 } else {
                     let i = voice.position * sample.channels;
-                    (sample.data[i], sample.data[i + 1])
+                    (sample.data[i] as f32, sample.data[i + 1] as f32)
                 };
                 let o = frame * channels;
                 out[o] += left * gain;
@@ -227,6 +309,10 @@ impl Mixer {
     }
 }
 
+fn banks_zone<'a>(bank: &'a Bank, voice: &Voice) -> Option<&'a Zone> {
+    bank.sounds.get(voice.sound)?.zones.get(voice.zone)
+}
+
 /// Unchanged below 0.8, then bends smoothly towards ±1 instead of clipping hard.
 pub fn soft_clip(x: f32) -> f32 {
     let a = x.abs();
@@ -241,129 +327,180 @@ pub fn soft_clip(x: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// A sound made of one click (1.0 then silence), with `layers` velocity layers.
-    pub fn click_sound(frames: usize, curve: f32) -> Sound {
+    fn sample(values: &[f32]) -> Sample {
+        Sample::from_f32(1, values)
+    }
+
+    /// A bank of one-zone sounds, each playing a click (1.0 then silence).
+    fn clicks(sounds: usize, frames: usize, curve: f32) -> Box<Bank> {
         let mut data = vec![0.0; frames];
         data[0] = 1.0;
-        Sound {
-            layers: vec![Layer {
-                max_velocity: 127,
-                variants: vec![Sample {
-                    channels: 1,
-                    data: data.into(),
+        let samples = (0..sounds).map(|_| sample(&data)).collect();
+        let sounds = (0..sounds)
+            .map(|i| Sound {
+                zones: vec![Zone {
+                    velocity_curve: curve,
+                    ..Zone::new(i)
                 }],
-            }],
-            velocity_curve: curve,
-            gain: 1.0,
-            group: 0,
-            off_by: 0,
-        }
+            })
+            .collect();
+        Box::new(Bank::new(sounds, samples))
+    }
+
+    fn banks(kit: Box<Bank>) -> Banks {
+        [kit, Box::default()]
+    }
+
+    fn first_sound(out: &[f32], channels: usize) -> Option<usize> {
+        out.iter().position(|x| *x != 0.0).map(|i| i / channels)
     }
 
     #[test]
     fn starts_at_the_requested_frame() {
-        let mut bank = Bank::new(vec![click_sound(10, 0.0)]);
+        let mut b = banks(clicks(1, 10, 0.0));
         let mut mixer = Mixer::new(48_000.0);
-        mixer.trigger(&mut bank, 0, 127, 37);
+        mixer.trigger(&mut b, 0, 127, 37);
         let mut out = vec![0.0; 64 * 2];
-        mixer.render(&bank, &mut out, 2);
-        let first = out.iter().position(|x| *x != 0.0).unwrap();
-        assert_eq!(first / 2, 37);
-        assert_eq!(out[37 * 2], MASTER_GAIN);
-        assert_eq!(out[37 * 2 + 1], MASTER_GAIN);
+        mixer.render(&b, &mut out, 2);
+        assert_eq!(first_sound(&out, 2), Some(37));
+        assert!((out[37 * 2] - MASTER_GAIN).abs() < 1e-4);
+        assert_eq!(out[37 * 2], out[37 * 2 + 1]);
     }
 
     #[test]
     fn carries_a_late_start_to_the_next_block() {
-        let mut bank = Bank::new(vec![click_sound(10, 0.0)]);
+        let mut b = banks(clicks(1, 10, 0.0));
         let mut mixer = Mixer::new(48_000.0);
-        mixer.trigger(&mut bank, 0, 127, 70);
+        mixer.trigger(&mut b, 0, 127, 70);
         let mut out = vec![0.0; 64];
-        mixer.render(&bank, &mut out, 1);
-        assert!(out.iter().all(|x| *x == 0.0));
-        mixer.render(&bank, &mut out, 1);
-        assert_eq!(out.iter().position(|x| *x != 0.0), Some(6));
+        mixer.render(&b, &mut out, 1);
+        assert_eq!(first_sound(&out, 1), None);
+        mixer.render(&b, &mut out, 1);
+        assert_eq!(first_sound(&out, 1), Some(6));
     }
 
     #[test]
-    fn picks_the_velocity_layer_and_alternates_variants() {
-        let sample = |value: f32| Sample {
-            channels: 1,
-            data: vec![value; 4].into(),
+    fn clicks_come_from_the_second_bank() {
+        let mut b: Banks = [Box::default(), clicks(2, 4, 0.0)];
+        let mut mixer = Mixer::new(48_000.0);
+        mixer.trigger(&mut b, CLICK_BASE + 1, 127, 3);
+        let mut out = vec![0.0; 8];
+        mixer.render(&b, &mut out, 1);
+        assert_eq!(first_sound(&out, 1), Some(3));
+    }
+
+    /// Value heard for one hit (first frame), rounded to 0.1.
+    fn hear(mixer: &mut Mixer, b: &mut Banks, velocity: u8) -> f32 {
+        mixer.trigger(b, 0, velocity, 0);
+        let mut out = vec![0.0; 1];
+        mixer.render(b, &mut out, 1);
+        mixer.silence(0);
+        (out[0] / MASTER_GAIN * 10.0).round() / 10.0
+    }
+
+    #[test]
+    fn picks_zones_by_velocity_and_round_robin() {
+        let zone = |sample, lo, hi, len, pos| Zone {
+            lo_velocity: lo,
+            hi_velocity: hi,
+            seq_length: len,
+            seq_position: pos,
+            ..Zone::new(sample)
         };
         let sound = Sound {
-            layers: vec![
-                Layer {
-                    max_velocity: 60,
-                    variants: vec![sample(0.1)],
+            zones: vec![
+                zone(0, 1, 60, 1, 1),
+                zone(1, 61, 127, 2, 1),
+                zone(2, 61, 127, 2, 2),
+            ],
+        };
+        let samples = vec![sample(&[0.1; 4]), sample(&[0.5; 4]), sample(&[0.6; 4])];
+        let mut b = banks(Box::new(Bank::new(vec![sound], samples)));
+        let mut mixer = Mixer::new(48_000.0);
+        let heard: Vec<f32> = [30, 100, 100, 100]
+            .iter()
+            .map(|&v| hear(&mut mixer, &mut b, v))
+            .collect();
+        // Hit counter: 0 → soft zone; 1 → position 2; 2 → position 1; 3 → position 2.
+        assert_eq!(heard, vec![0.1, 0.6, 0.5, 0.6]);
+    }
+
+    #[test]
+    fn one_hit_can_play_several_microphones() {
+        let sound = Sound {
+            zones: vec![Zone::new(0), Zone::new(1)],
+        };
+        let samples = vec![sample(&[0.2; 4]), sample(&[0.3; 4])];
+        let mut b = banks(Box::new(Bank::new(vec![sound], samples)));
+        let mut mixer = Mixer::new(48_000.0);
+        assert_eq!(hear(&mut mixer, &mut b, 100), 0.5);
+    }
+
+    #[test]
+    fn random_ranges_split_the_hits() {
+        let sound = Sound {
+            zones: vec![
+                Zone {
+                    hi_rand: 0.5,
+                    ..Zone::new(0)
                 },
-                Layer {
-                    max_velocity: 127,
-                    variants: vec![sample(0.5), sample(0.6)],
+                Zone {
+                    lo_rand: 0.5,
+                    ..Zone::new(1)
                 },
             ],
-            velocity_curve: 0.0,
-            gain: 1.0,
-            group: 0,
-            off_by: 0,
         };
-        let mut bank = Bank::new(vec![sound]);
+        let samples = vec![sample(&[0.2; 4]), sample(&[0.7; 4])];
+        let mut b = banks(Box::new(Bank::new(vec![sound], samples)));
         let mut mixer = Mixer::new(48_000.0);
-        let mut heard = Vec::new();
-        for velocity in [30, 100, 100, 100] {
-            mixer.trigger(&mut bank, 0, velocity, 0);
-            let mut out = vec![0.0; 1];
-            mixer.render(&bank, &mut out, 1);
-            heard.push((out[0] / MASTER_GAIN * 10.0).round() / 10.0);
-            mixer.silence();
-        }
-        assert_eq!(heard, vec![0.1, 0.5, 0.6, 0.5]);
+        let heard: Vec<f32> = (0..200).map(|_| hear(&mut mixer, &mut b, 100)).collect();
+        // Always exactly one of the two, and both are used.
+        assert!(heard.iter().all(|h| *h == 0.2 || *h == 0.7));
+        assert!(heard.contains(&0.2) && heard.contains(&0.7));
     }
 
     #[test]
     fn velocity_curve_sets_the_loudness() {
-        let mut bank = Bank::new(vec![click_sound(4, 1.4)]);
+        let mut b = banks(clicks(1, 4, 1.4));
         let mut mixer = Mixer::new(48_000.0);
-        mixer.trigger(&mut bank, 0, 64, 0);
+        mixer.trigger(&mut b, 0, 64, 0);
         let mut out = vec![0.0; 4];
-        mixer.render(&bank, &mut out, 1);
+        mixer.render(&b, &mut out, 1);
         let expected = (64.0f32 / 127.0).powf(1.4) * MASTER_GAIN;
-        assert!((out[0] - expected).abs() < 1e-6);
+        assert!((out[0] - expected).abs() < 1e-4);
     }
 
     #[test]
     fn a_closed_hi_hat_chokes_the_open_one() {
-        let long = |group, off_by| Sound {
-            layers: vec![Layer {
-                max_velocity: 127,
-                variants: vec![Sample {
-                    channels: 1,
-                    data: vec![0.5; 48_000].into(),
-                }],
+        let sound = |sample, group, off_by| Sound {
+            zones: vec![Zone {
+                group,
+                off_by,
+                ..Zone::new(sample)
             }],
-            velocity_curve: 0.0,
-            gain: 1.0,
-            group,
-            off_by,
         };
         // 0 = open hi-hat (stopped by group 1), 1 = closed hi-hat (group 1).
-        let mut bank = Bank::new(vec![long(0, 1), long(1, 0)]);
+        let samples = vec![sample(&[0.5; 48_000]), sample(&[0.5; 48_000])];
+        let mut b = banks(Box::new(Bank::new(
+            vec![sound(0, 0, 1), sound(1, 1, 0)],
+            samples,
+        )));
         let mut mixer = Mixer::new(48_000.0);
-        mixer.trigger(&mut bank, 0, 127, 0);
+        mixer.trigger(&mut b, 0, 127, 0);
         let mut out = vec![0.0; 1000];
-        mixer.render(&bank, &mut out, 1);
+        mixer.render(&b, &mut out, 1);
         assert_eq!(mixer.active_voices(), 1);
-        mixer.trigger(&mut bank, 1, 127, 0);
-        mixer.render(&bank, &mut out, 1); // 5 ms = 240 frames of fade
+        mixer.trigger(&mut b, 1, 127, 0);
+        mixer.render(&b, &mut out, 1); // 5 ms = 240 frames of fade
         assert_eq!(mixer.active_voices(), 1);
     }
 
     #[test]
     fn replaces_the_oldest_voice_when_full() {
-        let mut bank = Bank::new(vec![click_sound(48_000, 0.0)]);
+        let mut b = banks(clicks(1, 48_000, 0.0));
         let mut mixer = Mixer::new(48_000.0);
         for _ in 0..MAX_VOICES + 10 {
-            mixer.trigger(&mut bank, 0, 100, 0);
+            mixer.trigger(&mut b, 0, 100, 0);
         }
         assert_eq!(mixer.active_voices(), MAX_VOICES);
     }

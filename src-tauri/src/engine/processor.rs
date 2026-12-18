@@ -5,7 +5,7 @@
 //! are sent back through another one, to be freed outside the audio thread; the shared clock is
 //! only updated when its lock is free (`try_lock`), never waited for.
 
-use super::mixer::{Bank, Mixer};
+use super::mixer::{Bank, Banks, Mixer};
 use super::timeline::{block_events, remap_tick, Anchor, Event, Program};
 use rtrb::{Consumer, Producer};
 use std::sync::{Arc, Mutex};
@@ -20,8 +20,11 @@ pub enum Command {
         count_in_ticks: f64,
     },
     Stop,
-    /// Sounds to play with (cuts the sounds playing).
-    Bank(Box<Bank>),
+    /// Sounds of the kit, or the metronome clicks (cuts the sounds of that bank).
+    Bank {
+        bank: Box<Bank>,
+        clicks: bool,
+    },
     /// A live hit (pad, key, click in the grid), played at `frame` (or as soon as possible).
     Hit {
         sound: u16,
@@ -110,7 +113,8 @@ pub struct Processor {
     clock: Arc<Mutex<Clock>>,
     program: Box<Program>,
     count_in: Vec<Event>,
-    bank: Box<Bank>,
+    /// The kit and the metronome clicks.
+    banks: Banks,
     mixer: Mixer,
     playing: bool,
     ended: bool,
@@ -134,7 +138,7 @@ impl Processor {
             clock,
             program: Box::default(),
             count_in: Vec::new(),
-            bank: Box::default(),
+            banks: [Box::default(), Box::default()],
             mixer: Mixer::new(sample_rate as f32),
             playing: false,
             ended: false,
@@ -180,10 +184,10 @@ impl Processor {
                 self.playing = false;
                 self.ended = false;
             }
-            Command::Bank(bank) => {
-                self.mixer.silence();
-                self.pending = [None; PENDING_HITS];
-                let old = std::mem::replace(&mut self.bank, bank);
+            Command::Bank { bank, clicks } => {
+                let which = usize::from(clicks);
+                self.mixer.silence(which);
+                let old = std::mem::replace(&mut self.banks[which], bank);
                 self.throw(Garbage::Bank(old));
             }
             Command::Hit {
@@ -219,15 +223,14 @@ impl Processor {
             if let Some((at, sound, velocity)) = *slot {
                 if at < end {
                     let offset = at.saturating_sub(first) as usize;
-                    self.mixer
-                        .trigger(&mut self.bank, sound as usize, velocity, offset);
+                    self.mixer.trigger(&mut self.banks, sound, velocity, offset);
                     *slot = None;
                 }
             }
         }
 
         if self.playing {
-            let (mixer, bank) = (&mut self.mixer, &mut self.bank);
+            let (mixer, banks) = (&mut self.mixer, &mut self.banks);
             block_events(
                 &self.anchor,
                 &self.program,
@@ -235,7 +238,7 @@ impl Processor {
                 first,
                 frames,
                 |offset, e| {
-                    mixer.trigger(bank, e.sound as usize, e.velocity, offset);
+                    mixer.trigger(banks, e.sound, e.velocity, offset);
                 },
             );
             if !self.program.looping && self.anchor.tick_at(end as f64 - 0.5) >= self.program.total
@@ -245,7 +248,7 @@ impl Processor {
             }
         }
 
-        self.mixer.render(&self.bank, out, channels);
+        self.mixer.render(&self.banks, out, channels);
         self.frame = end;
 
         if let Ok(mut clock) = self.clock.try_lock() {
@@ -262,31 +265,22 @@ impl Processor {
 
 #[cfg(test)]
 mod tests {
-    use super::super::mixer::{Layer, Sample, Sound, MASTER_GAIN};
+    use super::super::mixer::{Sample, Sound, Zone, MASTER_GAIN};
     use super::super::timeline::PPQ;
     use super::*;
 
     const RATE: f64 = 48_000.0;
 
     fn click_bank(sounds: usize) -> Box<Bank> {
-        let click = || {
-            let mut data = vec![0.0f32; 8];
-            data[0] = 1.0;
-            Sound {
-                layers: vec![Layer {
-                    max_velocity: 127,
-                    variants: vec![Sample {
-                        channels: 1,
-                        data: data.into(),
-                    }],
-                }],
-                velocity_curve: 0.0,
-                gain: 1.0,
-                group: 0,
-                off_by: 0,
-            }
-        };
-        Box::new(Bank::new((0..sounds).map(|_| click()).collect()))
+        let mut data = vec![0.0f32; 8];
+        data[0] = 1.0;
+        let samples = (0..sounds).map(|_| Sample::from_f32(1, &data)).collect();
+        let sounds = (0..sounds)
+            .map(|i| Sound {
+                zones: vec![Zone::new(i)],
+            })
+            .collect();
+        Box::new(Bank::new(sounds, samples))
     }
 
     struct Rig {
@@ -300,7 +294,10 @@ mod tests {
         let (garbage, _bin) = rtrb::RingBuffer::new(64);
         let clock = Arc::new(Mutex::new(Clock::new(RATE)));
         let mut processor = Processor::new(RATE, consumer, garbage, clock.clone());
-        processor.apply(Command::Bank(click_bank(4)));
+        processor.apply(Command::Bank {
+            bank: click_bank(4),
+            clicks: false,
+        });
         Rig {
             processor,
             commands,
