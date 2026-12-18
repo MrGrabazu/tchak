@@ -1,4 +1,4 @@
-//! Native side of Tchak. MVP: window, file dialogs and file read/write.
+//! Native side of Tchak: window, file dialogs and file read/write.
 //! v2: audio engine (cpal), MIDI input (midir), .mid read/write (midly).
 
 use std::path::Path;
@@ -23,6 +23,16 @@ fn check_extension(path: &str) -> Result<(), String> {
 fn read_text_file(path: String) -> Result<String, String> {
     check_extension(&path)?;
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+/// Reads a MIDI file chosen by the user (MIDI import). The bytes reach the page as an
+/// `ArrayBuffer`, without JSON encoding.
+#[tauri::command]
+fn read_binary_file(path: String) -> Result<tauri::ipc::Response, String> {
+    check_extension(&path)?;
+    std::fs::read(&path)
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| e.to_string())
 }
 
 /// Writes a project or MIDI file chosen by the user.
@@ -60,7 +70,12 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_file, startup_file])
+        .invoke_handler(tauri::generate_handler![
+            read_text_file,
+            read_binary_file,
+            write_file,
+            startup_file
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Tchak");
 }

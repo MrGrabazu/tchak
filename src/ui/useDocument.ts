@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { Engine } from '../engine/types';
+import { SmfError } from '../export/smf';
 import { useI18n } from '../i18n/context';
+import { readMidiPart, type MidiPart } from '../import/midi';
 import {
   FILE_EXTENSION,
   TchakFileError,
   createProject,
   parseProject,
   serializeProject,
+  type Project,
 } from '../model';
 import {
   askUnsavedChanges,
   guardWindowClose,
   onOpenFileRequest,
+  openBinaryFile,
   openTextFile,
   readTextFile,
   saveFile,
@@ -31,6 +35,15 @@ export function documentName(state: Pick<AppState, 'filePath' | 'history'>): str
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const MIDI_EXTENSIONS = ['mid', 'midi'];
+
+/** A MIDI file read for import, before the import options are chosen. */
+export interface OpenedMidi {
+  part: MidiPart;
+  /** File name without extension: the new project's name. */
+  name: string;
+}
 
 /**
  * New / open / save, the window title, and the unsaved-changes question (also when the
@@ -159,6 +172,48 @@ export function useDocument(engine: Engine) {
   }, [openPath]);
   useEffect(() => onOpenFileRequest(openPath), [openPath]);
 
+  /** Asks for a MIDI file and reads it. Null when cancelled, unreadable or without notes. */
+  const readMidiFile = useCallback(async (): Promise<OpenedMidi | null> => {
+    if (busy.current) return null;
+    busy.current = true;
+    try {
+      const file = await openBinaryFile({
+        name: t('export.midiType'),
+        extensions: MIDI_EXTENSIONS,
+      });
+      if (!file) return null;
+      const part = readMidiPart(file.bytes);
+      if (part.notes.length === 0) {
+        await showError(t('import.errorTitle'), t('import.empty'));
+        return null;
+      }
+      return { part, name: baseName(file.name) };
+    } catch (e) {
+      const text =
+        e instanceof SmfError
+          ? t('import.invalid')
+          : t('file.systemError', { error: errorText(e) });
+      await showError(t('import.errorTitle'), text);
+      return null;
+    } finally {
+      busy.current = false;
+    }
+  }, [t]);
+
+  /**
+   * Replaces the project with one made from a MIDI file, after the unsaved-changes question.
+   * Returns false when the user cancelled.
+   */
+  const replaceWithImport = useCallback(
+    async (project: Project): Promise<boolean> => {
+      if (!(await confirmDiscard())) return false;
+      engine.stop();
+      store.getState().loadProject(project, null, false);
+      return true;
+    },
+    [confirmDiscard, engine, store],
+  );
+
   const saveProject = useMemo(() => exclusive(() => save(false)), [exclusive, save]);
   const saveProjectAs = useMemo(() => exclusive(() => save(true)), [exclusive, save]);
 
@@ -168,5 +223,14 @@ export function useDocument(engine: Engine) {
     [store, confirmDiscard],
   );
 
-  return { name, dirty, newProject, openProject, saveProject, saveProjectAs };
+  return {
+    name,
+    dirty,
+    newProject,
+    openProject,
+    saveProject,
+    saveProjectAs,
+    readMidiFile,
+    replaceWithImport,
+  };
 }

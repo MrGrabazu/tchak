@@ -6,13 +6,14 @@ import { useApp, useAppStore } from '../store/context';
 import { ExportDialog } from './ExportDialog';
 import { FileMenu } from './FileMenu';
 import { Grid } from './Grid';
+import { ImportDialog } from './ImportDialog';
 import { InputBar } from './InputBar';
 import { KeyMappingDialog } from './KeyMappingDialog';
 import { PatternList } from './PatternList';
 import { SelectionBar } from './SelectionBar';
 import { SongTimeline } from './SongTimeline';
 import { Transport } from './Transport';
-import { useDocument } from './useDocument';
+import { useDocument, type OpenedMidi } from './useDocument';
 import { useDrumKeys } from './useDrumKeys';
 import { useKeyboardLayout } from './useKeyboardLayout';
 import { useRecorder } from './useRecorder';
@@ -29,7 +30,17 @@ export function App({ engine }: { engine: Engine }) {
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [mapping, setMapping] = useState(false);
-  const { name, dirty, newProject, openProject, saveProject, saveProjectAs } = useDocument(engine);
+  const [importing, setImporting] = useState<OpenedMidi | null>(null);
+  const {
+    name,
+    dirty,
+    newProject,
+    openProject,
+    saveProject,
+    saveProjectAs,
+    readMidiFile,
+    replaceWithImport,
+  } = useDocument(engine);
   const { recording, countIn, toggleRecord } = useRecorder(engine);
   const layout = useKeyboardLayout();
   useDrumKeys(engine);
@@ -68,8 +79,9 @@ export function App({ engine }: { engine: Engine }) {
       saveProject: () => void saveProject(),
       saveProjectAs: () => void saveProjectAs(),
       exportMidi: () => setExporting(true),
+      importMidi: () => void readMidiFile().then((opened) => opened && setImporting(opened)),
     }),
-    [newProject, openProject, saveProject, saveProjectAs],
+    [newProject, openProject, saveProject, saveProjectAs, readMidiFile],
   );
 
   const shortcuts = useMemo(() => {
@@ -139,6 +151,13 @@ export function App({ engine }: { engine: Engine }) {
       </div>
       <SongTimeline engine={engine} />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {importing && (
+        <ImportDialog
+          opened={importing}
+          onReplace={replaceWithImport}
+          onClose={() => setImporting(null)}
+        />
+      )}
       {mapping && <KeyMappingDialog layout={layout} onClose={() => setMapping(false)} />}
     </div>
   );

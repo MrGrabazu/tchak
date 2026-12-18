@@ -37,6 +37,24 @@ export async function openTextFile(type: FileType): Promise<OpenedFile | null> {
   return file && { path: null, name: file.name, text: await file.text() };
 }
 
+export interface OpenedBinaryFile {
+  path: string | null;
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** Asks for a file, then reads its bytes (MIDI import). Null when the user cancels. */
+export async function openBinaryFile(type: FileType): Promise<OpenedBinaryFile | null> {
+  if (isTauri()) {
+    const path = await open({ multiple: false, directory: false, filters: [type] });
+    if (path === null) return null;
+    const buffer = await invoke<ArrayBuffer>('read_binary_file', { path });
+    return { path, name: path.split(/[\\/]/).pop() ?? path, bytes: new Uint8Array(buffer) };
+  }
+  const file = await pickBrowserFile(type);
+  return file && { path: null, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
 /** Reads a file whose path is already known (double-click in Explorer). */
 export async function readTextFile(path: string): Promise<OpenedFile> {
   const text = await invoke<string>('read_text_file', { path });

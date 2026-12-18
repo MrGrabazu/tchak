@@ -41,6 +41,7 @@ import {
   type Velocity,
   type VelocityLevel,
 } from '../model';
+import { addImport, type MidiImport } from '../import/midi';
 import { commit, initHistory, redo, undo, type History } from './history';
 
 export const TEMPO_RANGE = { min: 20, max: 400 } as const;
@@ -79,8 +80,11 @@ export interface AppState {
   // Document: where the project lives on disk.
   /** File the project was opened from or saved to; null for a new project. */
   filePath: string | null;
-  /** The project as it was last opened or saved (compared by reference, see `isDirty`). */
-  savedProject: Project;
+  /**
+   * The project as it was last opened or saved (compared by reference, see `isDirty`).
+   * Null when it was never saved (a MIDI import).
+   */
+  savedProject: Project | null;
 
   // Listening state: not part of the project, not undoable.
   metronome: MetronomeSettings;
@@ -201,8 +205,13 @@ export interface AppState {
   undoLastPass: () => void;
 
   // ---------- document ----------
-  /** Replaces the project (new or opened file): clears the undo history and listening state. */
-  loadProject: (project: Project, filePath: string | null) => void;
+  /**
+   * Replaces the project (new or opened file): clears the undo history and listening state.
+   * `saved = false` marks it as having unsaved changes (a project made from a MIDI file).
+   */
+  loadProject: (project: Project, filePath: string | null, saved?: boolean) => void;
+  /** Adds an imported MIDI part (patterns, song sections, kit elements) and selects it. */
+  addImport: (imported: MidiImport) => void;
   /**
    * Records that `saved` was written to `filePath` (null in the browser, where the file is
    * downloaded and its path is unknown). Pass the project that was written: edits
@@ -570,12 +579,18 @@ export function createAppStore(project: Project) {
         }));
       },
 
-      loadProject: (next, filePath) =>
+      addImport: (imported) => {
+        updateProject((p) => addImport(p, imported));
+        const first = imported.patterns[0];
+        if (first) set({ currentPatternId: first.id, selection: null });
+      },
+
+      loadProject: (next, filePath, saved = true) =>
         set({
           history: initHistory(next),
           currentPatternId: next.patterns[0]?.id ?? '',
           filePath,
-          savedProject: next,
+          savedProject: saved ? next : null,
           muted: [],
           solo: [],
           stepCursor: 0,

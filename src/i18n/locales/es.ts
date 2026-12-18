@@ -160,6 +160,7 @@ export const es: Messages = {
     snare: 'Caja',
     rimshot: 'Rimshot / cross-stick',
     kick: 'Bombo',
+    midiNote: 'Nota MIDI {note}',
   },
   file: {
     menu: 'Archivo',
@@ -168,6 +169,7 @@ export const es: Messages = {
     save: 'Guardar',
     saveAs: 'Guardar como…',
     exportMidi: 'Exportar MIDI…',
+    importMidi: 'Importar MIDI…',
     projectType: 'Proyecto Tchak',
     unsavedMark: 'Cambios sin guardar',
     unsavedTitle: 'Cambios sin guardar',
@@ -199,6 +201,30 @@ export const es: Messages = {
     drumTrack: 'Batería',
     cancel: 'Cancelar',
     confirm: 'Exportar',
+  },
+  import: {
+    title: 'Importar «{name}»',
+    summary: '{notes} notas, {bars} compases, tempo {tempo}.',
+    noDrumChannel: 'No hay notas en el canal de batería (10): se han leído todos los canales.',
+    tempoChanges:
+      'El tempo cambia en este archivo: Tchak conserva un solo tempo, el primero ({tempo}).',
+    addedNotes: 'Notas que faltan en el kit, añadidas como filas nuevas: {notes}.',
+    blockSize: 'Dividir en patrones de',
+    blockOne: '1 compás',
+    blockBars: '{count} compases',
+    blockAll: 'Un solo patrón',
+    result:
+      'Los bloques idénticos comparten un patrón. Patrones: {patterns} · bloques de la canción: {sections}.',
+    target: 'Importar en',
+    newProject: 'Un proyecto nuevo',
+    addToProject: 'El proyecto actual',
+    addHint:
+      'Los patrones se añaden después de los tuyos y al final de la canción. El tempo del proyecto no cambia.',
+    patternName: 'Parte {letter}',
+    confirm: 'Importar',
+    errorTitle: 'No se puede importar el archivo',
+    empty: 'Este archivo MIDI no contiene ninguna nota.',
+    invalid: 'Este archivo no es un archivo MIDI que Tchak pueda leer.',
   },
   fileError: {
     invalidJson: 'Este archivo no es un proyecto Tchak válido (JSON ilegible).',

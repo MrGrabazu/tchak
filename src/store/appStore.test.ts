@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createProject, findHit, PPQ, setHit } from '../model';
+import { createPattern, createProject, findHit, PPQ, setHit } from '../model';
 import {
   barSelection,
   createAppStore,
@@ -515,5 +515,32 @@ describe('document', () => {
     expect(state().solo).toEqual([]);
     expect(state().muted).toEqual([]);
     expect(isDirty(state())).toBe(false);
+  });
+
+  it('marks a project made from a MIDI file as unsaved', () => {
+    const { state } = setup();
+    state().loadProject(createProject({ name: 'Imported' }), null, false);
+    expect(isDirty(state())).toBe(true);
+  });
+});
+
+describe('addImport', () => {
+  it('adds the imported patterns and song in one undo step, and selects the first one', () => {
+    const { state } = setup();
+    const before = state().history.present;
+    const imported = createPattern({ name: 'Part A' });
+    state().addImport({
+      kit: [...before.kit, { id: 'note_56', midiNote: 56, visible: true }],
+      patterns: [imported],
+      song: [{ patternId: imported.id, repeat: 4 }],
+      addedNotes: [56],
+    });
+    const project = state().history.present;
+    expect(project.patterns.at(-1)!.name).toBe('Part A');
+    expect(project.song.at(-1)).toEqual({ patternId: imported.id, repeat: 4 });
+    expect(project.kit.at(-1)!.id).toBe('note_56');
+    expect(state().currentPatternId).toBe(imported.id);
+    state().undo();
+    expect(state().history.present).toBe(before);
   });
 });

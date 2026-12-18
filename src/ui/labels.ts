@@ -1,10 +1,16 @@
 import type { I18n } from '../i18n/context';
+import { midiNoteElementId } from '../import/midi';
 import { isBuiltInElement, type KitElement, type Pattern } from '../model';
 
 /** Display name of a kit element: user-given name, else the translated built-in name. */
 export function elementName(element: KitElement, t: I18n['t']): string {
   if (element.name) return element.name;
-  return isBuiltInElement(element.id) ? t(`kit.${element.id}`) : element.id;
+  if (isBuiltInElement(element.id)) return t(`kit.${element.id}`);
+  // Added by a MIDI import for a note the kit did not have.
+  if (element.id === midiNoteElementId(element.midiNote)) {
+    return t('kit.midiNote', { note: element.midiNote });
+  }
+  return element.id;
 }
 
 /** Grid divisions offered in the menus (cells per quarter note). */

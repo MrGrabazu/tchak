@@ -8,6 +8,7 @@ export interface FileActions {
   saveProject: () => void;
   saveProjectAs: () => void;
   exportMidi: () => void;
+  importMidi: () => void;
 }
 
 /** "File" button: opens the file menu, and shows the project name (• = unsaved changes). */
@@ -33,6 +34,7 @@ export function FileMenu({
     { label: t('file.save'), shortcut: `${ctrl}+S`, onSelect: actions.saveProject },
     { label: t('file.saveAs'), shortcut: `${ctrl}+${shift}+S`, onSelect: actions.saveProjectAs },
     { label: t('file.exportMidi'), shortcut: `${ctrl}+E`, onSelect: actions.exportMidi },
+    { label: t('file.importMidi'), onSelect: actions.importMidi },
   ];
 
   return (
