@@ -60,10 +60,12 @@ export interface CountIn {
 }
 
 /**
- * Playback engine. Implemented with Web Audio for now; a Rust engine (cpal) will implement the
- * same interface later.
+ * Playback engine: the native engine (Rust, `RustEngine`) in the desktop app, Web Audio
+ * (`WebAudioEngine`) in a browser or when the native engine cannot start.
  */
 export interface Engine {
+  /** Which engine is playing (shown in the settings). */
+  readonly kind: 'native' | 'web';
   /** Sets what to play. Can be called while playing: the change is heard immediately. */
   load(snapshot: PlaybackSnapshot): void;
   /** Starts playing the sequence from its beginning (after the count-in, if any). */
@@ -79,9 +81,17 @@ export interface Engine {
   /** Called on every animation frame during the count-in, then once with null. */
   onCountIn(listener: (countIn: CountIn | null) => void): () => void;
   /**
-   * Timeline position (absolute ticks, negative during the count-in) of what was coming out of
-   * the speakers at the time of a DOM event (`Event.timeStamp`). Null when not playing.
-   * Used to place hits played live where the player heard them.
+   * Plays a hit struck live (key, pad) and resolves to the timeline position (absolute ticks,
+   * negative during the count-in) of what was coming out of the speakers when it was struck
+   * (`eventTimeStamp`, an `Event.timeStamp`), or null when not playing. Used to record hits
+   * where the player heard them.
    */
-  heardTickAt(eventTimeStamp: number): number | null;
+  strike(element: string, velocity: Velocity, eventTimeStamp: number): Promise<number | null>;
+  /**
+   * True when the engine plays the electronic kit's pads itself (no round trip through the
+   * page); `setPadElements` tells it which element each MIDI note plays.
+   */
+  readonly playsPads: boolean;
+  /** Element played by each MIDI note (128 entries, null = none). */
+  setPadElements(elements: readonly (string | null)[]): void;
 }

@@ -1,5 +1,7 @@
-//! Native side of Tchak: window, file dialogs, file read/write and MIDI input.
+//! Native side of Tchak: window, file dialogs, file read/write, MIDI input and the audio
+//! engine.
 
+mod engine;
 mod midi;
 
 use std::path::Path;
@@ -72,6 +74,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(midi::MidiState::default())
+        .manage(engine::EngineState::default())
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             read_binary_file,
@@ -79,7 +82,15 @@ pub fn run() {
             startup_file,
             midi::midi_inputs,
             midi::midi_connect,
-            midi::midi_disconnect
+            midi::midi_disconnect,
+            engine::engine_start,
+            engine::engine_load_sounds,
+            engine::engine_program,
+            engine::engine_play,
+            engine::engine_stop,
+            engine::engine_hit,
+            engine::engine_pad_sounds,
+            engine::engine_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tchak");
@@ -100,7 +111,10 @@ mod tests {
             Some("C:\\songs\\Groove.TCHAK".to_string())
         );
         assert_eq!(project_arg(args(&["tchak.exe"])), None);
-        assert_eq!(project_arg(args(&["tchak.exe", "--flag", "notes.txt"])), None);
+        assert_eq!(
+            project_arg(args(&["tchak.exe", "--flag", "notes.txt"])),
+            None
+        );
         // The program path is never taken for a project.
         assert_eq!(project_arg(args(&["weird.tchak"])), None);
     }

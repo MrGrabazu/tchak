@@ -189,7 +189,7 @@ export function App({ engine }: { engine: Engine }) {
         />
       )}
       {mapping && <KeyMappingDialog layout={layout} onClose={() => setMapping(false)} />}
-      {midiSettings && <MidiDialog onClose={() => setMidiSettings(false)} />}
+      {midiSettings && <MidiDialog engine={engine} onClose={() => setMidiSettings(false)} />}
     </div>
   );
 }

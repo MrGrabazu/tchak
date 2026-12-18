@@ -234,6 +234,12 @@ export const es: Messages = {
     cancel: 'Cancelar',
     confirm: 'Exportar',
   },
+  engine: {
+    web: 'Motor de audio: Web Audio (navegador).',
+    native: 'Motor de audio: nativo.',
+    nativeDetails:
+      'Motor de audio: nativo, {device}, {rate} Hz · bloque de audio {block} ms (retardo de los golpes en vivo) · latencia de salida {latency} ms (se tiene en cuenta al grabar).',
+  },
   score: {
     view: 'Vista',
     grid: 'Cuadrícula',

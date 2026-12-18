@@ -11,7 +11,7 @@ import { isTextField } from './useShortcuts';
  * The computer keyboard as a drum kit.
  *
  * A drum key always plays its sound. Then, depending on the mode:
- * - recording: the hit is recorded where it was heard (`Engine.heardTickAt`);
+ * - recording: the hit is recorded where it was heard (`Engine.strike`);
  * - step input: the hit is placed at the cursor; the cursor moves on when every drum key is
  *   released, so keys pressed together (kick + crash) land on the same step.
  *
@@ -76,12 +76,14 @@ export function useDrumKeys(engine: Engine) {
       if (e.repeat) return;
 
       const level = levelFromModifiers(e);
-      engine.preview(element.id, level);
+      // Plays the sound; resolves to the tick heard when the key was pressed.
+      const heard = engine.strike(element.id, level, e.timeStamp);
       emitPad(element.id);
 
       if (s.take) {
-        const tick = engine.heardTickAt(e.timeStamp);
-        if (tick !== null) s.recordHit(element.id, tick, level);
+        void heard.then((tick) => {
+          if (tick !== null) store.getState().recordHit(element.id, tick, level);
+        });
       } else if (s.stepMode) {
         s.stepHit(element.id, level);
         held.add(e.code);

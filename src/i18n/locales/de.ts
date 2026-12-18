@@ -233,6 +233,12 @@ export const de: Messages = {
     cancel: 'Abbrechen',
     confirm: 'Exportieren',
   },
+  engine: {
+    web: 'Audio-Engine: Web Audio (Browser).',
+    native: 'Audio-Engine: nativ.',
+    nativeDetails:
+      'Audio-Engine: nativ, {device}, {rate} Hz · Audioblock {block} ms (Verzögerung live gespielter Schläge) · Ausgangslatenz {latency} ms (bei der Aufnahme berücksichtigt).',
+  },
   score: {
     view: 'Ansicht',
     grid: 'Raster',

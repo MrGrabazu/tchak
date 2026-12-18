@@ -1,10 +1,14 @@
 //! MIDI input (electronic drum kit), with midir.
 //!
-//! One input is open at a time. Every message it receives is sent to the page as an
-//! `midi-message` event holding the raw bytes; the page maps notes to kit elements.
+//! One input is open at a time. Pads are played at once by the audio engine (the page tells it
+//! which sound each note plays); every message is also sent to the page as a `midi-message`
+//! event, for recording, step input and the settings screen.
 
+use crate::engine::EngineState;
 use midir::{Ignore, MidiInput, MidiInputConnection};
+use serde::Serialize;
 use std::sync::Mutex;
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 
 const CLIENT_NAME: &str = "Tchak";
@@ -33,9 +37,43 @@ pub fn midi_inputs() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// A message sent to the page. Pads are played by the audio engine right here (no round trip
+/// through the page); `heard_tick` is the timeline tick the player heard when striking.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MidiMessage {
+    data: Vec<u8>,
+    /// The engine played the pad's sound.
+    played: bool,
+    heard_tick: Option<f64>,
+}
+
+/// Plays a note-on through the engine, if the page gave the note a sound.
+fn play_pad(engines: &EngineState, message: &[u8], struck: Instant) -> (bool, Option<f64>) {
+    let [status, note, velocity] = message else {
+        return (false, None);
+    };
+    if status & 0xf0 != 0x90 || *velocity == 0 {
+        return (false, None);
+    }
+    let Some(engine) = engines.get() else {
+        return (false, None);
+    };
+    match engine.pad_sound(*note) {
+        Some(sound) => (true, engine.hit(sound, *velocity, struck)),
+        None => (false, None),
+    }
+}
+
 /// Opens the input with this name (closing the previous one).
 #[tauri::command]
-pub fn midi_connect(app: AppHandle, state: State<MidiState>, name: String) -> Result<(), String> {
+pub fn midi_connect(
+    app: AppHandle,
+    state: State<MidiState>,
+    engines: State<EngineState>,
+    name: String,
+) -> Result<(), String> {
+    let engines = engines.inner().clone();
     let mut slot = state.connection.lock().map_err(|e| e.to_string())?;
     if let Some(previous) = slot.take() {
         previous.close();
@@ -51,7 +89,16 @@ pub fn midi_connect(app: AppHandle, state: State<MidiState>, name: String) -> Re
             &port,
             "tchak-input",
             move |_stamp, message, _| {
-                let _ = app.emit("midi-message", message.to_vec());
+                let struck = Instant::now();
+                let (played, heard_tick) = play_pad(&engines, message, struck);
+                let _ = app.emit(
+                    "midi-message",
+                    MidiMessage {
+                        data: message.to_vec(),
+                        played,
+                        heard_tick,
+                    },
+                );
             },
             (),
         )

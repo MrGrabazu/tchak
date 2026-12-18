@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
+import { RustEngine, type EngineStatus } from '../engine/rustEngine';
+import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import { notesForElement } from '../input/midiMap';
 import { useApp } from '../store/context';
@@ -9,11 +11,47 @@ import { openMidiDevice, refreshMidiDevices } from './useMidiDrums';
 
 const useMidi = <T,>(selector: (s: MidiState) => T) => useStore(midiStore, selector);
 
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Which audio engine plays, and its measured delays (refreshed every second). */
+function EngineLine({ engine }: { engine: Engine }) {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<EngineStatus | null>(null);
+  useEffect(() => {
+    if (!(engine instanceof RustEngine)) return;
+    let alive = true;
+    const refresh = () =>
+      void engine
+        .status()
+        .then((s) => alive && setStatus(s))
+        .catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [engine]);
+
+  if (!(engine instanceof RustEngine)) return <p className="hint">{t('engine.web')}</p>;
+  if (!status || status.blockFrames === 0) return <p className="hint">{t('engine.native')}</p>;
+  return (
+    <p className="hint">
+      {t('engine.nativeDetails', {
+        device: engine.info.device,
+        rate: status.sampleRate,
+        block: round1((status.blockFrames / status.sampleRate) * 1000),
+        latency: round1(status.outputLatencyMs),
+      })}
+    </p>
+  );
+}
+
 /**
  * Electronic drum kit: choose the MIDI device, see what each pad sends, and teach Tchak the
  * pads it does not know (learn mode: click "Learn", then strike the pad).
  */
-export function MidiDialog({ onClose }: { onClose: () => void }) {
+export function MidiDialog({ engine, onClose }: { engine: Engine; onClose: () => void }) {
   const { t } = useI18n();
   const kit = useApp((s) => s.history.present.kit);
   const device = useMidi((s) => s.device);
@@ -135,6 +173,7 @@ export function MidiDialog({ onClose }: { onClose: () => void }) {
 
         <p className="hint">{t('midi.hint')}</p>
         <p className="hint">{t('midi.velocityHint')}</p>
+        <EngineLine engine={engine} />
 
         <div className="dialog-buttons">
           <button type="button" className="text-button" onClick={midi.resetAll}>

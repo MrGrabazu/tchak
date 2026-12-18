@@ -235,6 +235,12 @@ export const en = {
     cancel: 'Cancel',
     confirm: 'Export',
   },
+  engine: {
+    web: 'Audio engine: Web Audio (browser).',
+    native: 'Audio engine: native.',
+    nativeDetails:
+      'Audio engine: native, {device}, {rate} Hz · audio block {block} ms (delay of live hits) · output latency {latency} ms (taken into account when recording).',
+  },
   score: {
     view: 'View',
     grid: 'Grid',

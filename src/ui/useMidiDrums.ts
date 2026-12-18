@@ -64,10 +64,38 @@ export function useMidiDrums(engine: Engine) {
     if (device && status === 'off') void openMidiDevice(device);
   }, []);
 
+  // The native engine plays the pads itself: tell it which element each note plays, again
+  // whenever the kit or the learned notes change.
+  useEffect(() => {
+    if (!engine.playsPads) return;
+    let sentKit: unknown = null;
+    let sentOverrides: unknown = null;
+    const sync = () => {
+      const kit = store.getState().history.present.kit;
+      const { overrides } = midiStore.getState();
+      if (kit === sentKit && overrides === sentOverrides) return;
+      sentKit = kit;
+      sentOverrides = overrides;
+      engine.setPadElements(
+        Array.from(
+          { length: 128 },
+          (_, note) => elementForMidiNote(note, kit, overrides)?.id ?? null,
+        ),
+      );
+    };
+    sync();
+    const stopApp = store.subscribe(sync);
+    const stopMidi = midiStore.subscribe(sync);
+    return () => {
+      stopApp();
+      stopMidi();
+    };
+  }, [engine, store]);
+
   useEffect(() => {
     let advance: ReturnType<typeof setTimeout> | undefined;
 
-    const stop = onMidiMessage((data, timeStamp) => {
+    const stop = onMidiMessage((data, timeStamp, native) => {
       const hit = parseMidiHit(data);
       if (!hit) return;
       const midi = midiStore.getState();
@@ -81,13 +109,18 @@ export function useMidiDrums(engine: Engine) {
       midi.setLastHit({ ...hit, elementId: element?.id ?? null });
       if (!element) return;
 
-      engine.preview(element.id, hit.velocity);
+      // The native engine has already played the pad and timed it on the audio clock;
+      // otherwise the page plays it now.
+      const heard = native?.played
+        ? Promise.resolve(native.heardTick)
+        : engine.strike(element.id, hit.velocity, timeStamp);
       emitPad(element.id);
       if (midi.learning) return;
 
       if (s.take) {
-        const tick = engine.heardTickAt(timeStamp);
-        if (tick !== null) s.recordHit(element.id, tick, hit.velocity);
+        void heard.then((tick) => {
+          if (tick !== null) store.getState().recordHit(element.id, tick, hit.velocity);
+        });
       } else if (s.stepMode) {
         s.stepHit(element.id, hit.velocity);
         clearTimeout(advance);

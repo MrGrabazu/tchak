@@ -102,7 +102,19 @@ export class WebAudioEngine implements Engine {
     for (const listener of this.playingListeners) listener(false);
   }
 
-  heardTickAt(eventTimeStamp: number): number | null {
+  readonly kind = 'web';
+  readonly playsPads = false;
+
+  setPadElements(): void {
+    // Pads come through the page: see `useMidiDrums`.
+  }
+
+  strike(element: string, velocity: Velocity, eventTimeStamp: number): Promise<number | null> {
+    this.preview(element, velocity);
+    return Promise.resolve(this.heardTickAt(eventTimeStamp));
+  }
+
+  private heardTickAt(eventTimeStamp: number): number | null {
     if (!this.isPlaying || !this.audio) return null;
     const { ctx } = this.audio;
     // Context time coming out of the speakers at a given performance time.
