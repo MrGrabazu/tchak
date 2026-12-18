@@ -2,7 +2,8 @@ import { useState, type KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/context';
 import { isReservedKey, keyLabel } from '../input/keys';
 import { useApp } from '../store/context';
-import { elementName } from './labels';
+import { elementFamily, elementName } from './labels';
+import { Window } from './Window';
 
 /**
  * Keyboard mapping: which physical key plays which kit element.
@@ -49,76 +50,71 @@ export function KeyMappingDialog({
   };
 
   return (
-    <div
-      className="dialog-backdrop"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div
-        className="dialog mapping-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mapping-title"
-        onKeyDown={onKeyDown}
-        onKeyUp={(e) => {
-          e.stopPropagation();
-          // Space would "click" the focused key cap and stop listening.
-          if (listening) e.preventDefault();
-        }}
-      >
-        <h2 id="mapping-title">{t('mapping.title')}</h2>
-        <p className="hint">{t('mapping.change')}</p>
-
-        <table className="mapping-table">
-          <thead>
-            <tr>
-              <th>{t('mapping.element')}</th>
-              <th>{t('mapping.key')}</th>
-              <th>{t('mapping.note')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kit.map((element) => (
-              <tr key={element.id}>
-                <td>{elementName(element, t)}</td>
-                <td>
-                  <button
-                    className={`keycap ${listening === element.id ? 'listening' : ''}`}
-                    autoFocus={element === kit[0]}
-                    onClick={() => {
-                      setWarning(null);
-                      setListening(listening === element.id ? null : element.id);
-                    }}
-                  >
-                    {listening === element.id
-                      ? t('mapping.press')
-                      : element.key
-                        ? keyLabel(element.key, layout)
-                        : t('mapping.noKey')}
-                  </button>
-                </td>
-                <td className="midi-note">{element.midiNote}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {warning && (
-          <p className="warning" role="alert">
-            {warning}
-          </p>
-        )}
-        <p className="hint">{t('mapping.modifiers')}</p>
-        <p className="hint">{t('mapping.physical')}</p>
-
-        <div className="dialog-buttons">
+    <Window
+      id="mapping"
+      className="mapping-window"
+      title={t('mapping.title')}
+      intro={t('mapping.change')}
+      onClose={onClose}
+      onKeyDown={onKeyDown}
+      onKeyUp={(e) => {
+        e.stopPropagation();
+        // Space would "click" the focused key cap and stop listening.
+        if (listening) e.preventDefault();
+      }}
+      footer={
+        <>
           <button type="button" className="text-button" onClick={resetElementKeys}>
             {t('mapping.reset')}
           </button>
+          <div className="spacer" />
           <button type="button" className="primary-button" onClick={onClose}>
             {t('mapping.close')}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <table className="mapping-table">
+        <thead>
+          <tr>
+            <th>{t('mapping.element')}</th>
+            <th>{t('mapping.key')}</th>
+            <th>{t('mapping.note')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {kit.map((element) => (
+            <tr key={element.id} className={`f-${elementFamily(element)}`}>
+              <td className="family-name">{elementName(element, t)}</td>
+              <td>
+                <button
+                  className={`keycap ${listening === element.id ? 'listening' : ''}`}
+                  autoFocus={element === kit[0]}
+                  onClick={() => {
+                    setWarning(null);
+                    setListening(listening === element.id ? null : element.id);
+                  }}
+                >
+                  {listening === element.id
+                    ? t('mapping.press')
+                    : element.key
+                      ? keyLabel(element.key, layout)
+                      : t('mapping.noKey')}
+                </button>
+              </td>
+              <td className="midi-note">{element.midiNote}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {warning && (
+        <p className="warning" role="alert">
+          {warning}
+        </p>
+      )}
+      <p className="hint">{t('mapping.modifiers')}</p>
+      <p className="hint">{t('mapping.physical')}</p>
+    </Window>
   );
 }

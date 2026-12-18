@@ -3,7 +3,9 @@ import { useI18n } from '../i18n/context';
 import { importMidiPart, projectFromImport } from '../import/midi';
 import { createDefaultKit } from '../model';
 import { useApp } from '../store/context';
+import { ChoiceList } from './controls';
 import type { OpenedMidi } from './useDocument';
+import { Window } from './Window';
 
 /** Bars per pattern offered when importing ('all' = one pattern per time signature). */
 const BLOCK_SIZES = [1, 2, 4, 8, 'all'] as const;
@@ -67,94 +69,75 @@ export function ImportDialog({
   };
 
   return (
-    <div
-      className="dialog-backdrop"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <form
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="import-title"
-        // Keys stay in the dialog: Space must not start playback behind it.
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape') onClose();
-        }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run();
-        }}
-      >
-        <h2 id="import-title">{t('import.title', { name: opened.name })}</h2>
-
-        <p>{t('import.summary', { notes: part.notes.length, bars, tempo })}</p>
-        {!part.drumChannel && <p className="hint">{t('import.noDrumChannel')}</p>}
-        {part.tempoChanges > 0 && <p className="hint">{t('import.tempoChanges', { tempo })}</p>}
-        {imported.addedNotes.length > 0 && (
-          <p className="hint">
-            {t('import.addedNotes', { notes: imported.addedNotes.join(', ') })}
-          </p>
-        )}
-
-        <label className="field">
-          {t('import.blockSize')}
-          <select
-            value={String(blockSize)}
-            onChange={(e) =>
-              setBlockSize(e.target.value === 'all' ? 'all' : (Number(e.target.value) as BlockSize))
-            }
-          >
-            {BLOCK_SIZES.map((size) => (
-              <option key={size} value={String(size)}>
-                {size === 'all'
-                  ? t('import.blockAll')
-                  : size === 1
-                    ? t('import.blockOne')
-                    : t('import.blockBars', { count: size })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="hint">
-          {t('import.result', {
-            patterns: imported.patterns.length,
-            sections: imported.song.length,
-          })}
-        </p>
-
-        <fieldset>
-          <legend>{t('import.target')}</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              name="target"
-              checked={target === 'new'}
-              onChange={() => setTarget('new')}
-            />
-            {t('import.newProject')}
-          </label>
-          <label className="choice">
-            <input
-              type="radio"
-              name="target"
-              checked={target === 'add'}
-              onChange={() => setTarget('add')}
-            />
-            {t('import.addToProject')}
-          </label>
-          {target === 'add' && <p className="hint">{t('import.addHint')}</p>}
-        </fieldset>
-
-        <div className="dialog-buttons">
+    <Window
+      id="import"
+      className="small-window"
+      title={t('import.title', { name: opened.name })}
+      intro={t('import.summary', { notes: part.notes.length, bars, tempo })}
+      onClose={onClose}
+      onSubmit={() => void run()}
+      footer={
+        <>
+          <div className="spacer" />
           <button type="button" className="text-button" onClick={onClose}>
             {t('export.cancel')}
           </button>
           <button type="submit" className="primary-button" disabled={busy} autoFocus>
             {t('import.confirm')}
           </button>
+        </>
+      }
+    >
+      {!part.drumChannel && <p className="hint">{t('import.noDrumChannel')}</p>}
+      {part.tempoChanges > 0 && <p className="hint">{t('import.tempoChanges', { tempo })}</p>}
+      {imported.addedNotes.length > 0 && (
+        <p className="hint">{t('import.addedNotes', { notes: imported.addedNotes.join(', ') })}</p>
+      )}
+
+      <div className="win-section">
+        <h3 className="column-title">{t('import.blockSize')}</h3>
+        <div className="segmented" role="radiogroup" aria-label={t('import.blockSize')}>
+          {BLOCK_SIZES.map((size) => (
+            <button
+              key={size}
+              type="button"
+              role="radio"
+              aria-checked={blockSize === size}
+              className={blockSize === size ? 'on' : ''}
+              onClick={() => setBlockSize(size)}
+            >
+              {size === 'all'
+                ? t('import.blockAll')
+                : size === 1
+                  ? t('import.blockOne')
+                  : t('import.blockBars', { count: size })}
+            </button>
+          ))}
         </div>
-      </form>
-    </div>
+        <p className="hint">
+          {t('import.result', {
+            patterns: imported.patterns.length,
+            sections: imported.song.length,
+          })}
+        </p>
+      </div>
+
+      <div className="win-section">
+        <h3 className="column-title">{t('import.target')}</h3>
+        <ChoiceList
+          label={t('import.target')}
+          value={target}
+          onChange={setTarget}
+          options={[
+            { value: 'new', label: t('import.newProject') },
+            {
+              value: 'add',
+              label: t('import.addToProject'),
+              hint: target === 'add' ? t('import.addHint') : undefined,
+            },
+          ]}
+        />
+      </div>
+    </Window>
   );
 }

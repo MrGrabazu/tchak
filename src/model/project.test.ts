@@ -8,9 +8,38 @@ import {
   findHit,
   resizePattern,
   setHit,
+  setHitVelocity,
   velocityToMidi,
 } from './project';
 import { PPQ } from './time';
+
+describe('setHitVelocity', () => {
+  const pattern = setHit(setHit(createPattern(), 'snare', PPQ, 'accent'), 'kick', 0, 'normal');
+
+  it('turns a level into a raw MIDI velocity', () => {
+    const next = setHitVelocity(pattern, 'snare', PPQ, 99.6);
+    expect(findHit(next, 'snare', PPQ)?.velocity).toBe(100);
+    expect(findHit(next, 'kick', 0)?.velocity).toBe('normal');
+    expect(next.hits.map((h) => h.element)).toEqual(pattern.hits.map((h) => h.element));
+  });
+
+  it('keeps the velocity between 1 and 127', () => {
+    expect(findHit(setHitVelocity(pattern, 'snare', PPQ, 300), 'snare', PPQ)?.velocity).toBe(127);
+    expect(findHit(setHitVelocity(pattern, 'snare', PPQ, -4), 'snare', PPQ)?.velocity).toBe(1);
+  });
+
+  it('changes nothing without a hit, or with the same velocity', () => {
+    expect(setHitVelocity(pattern, 'snare', 0, 64)).toBe(pattern);
+    expect(setHitVelocity(pattern, 'snare', PPQ, Number.NaN)).toBe(pattern);
+    const raw = setHitVelocity(pattern, 'snare', PPQ, 64);
+    expect(setHitVelocity(raw, 'snare', PPQ, 64)).toBe(raw);
+  });
+
+  it('does not change the original pattern', () => {
+    setHitVelocity(pattern, 'snare', PPQ, 10);
+    expect(findHit(pattern, 'snare', PPQ)?.velocity).toBe('accent');
+  });
+});
 
 describe('default kit', () => {
   it('uses the General MIDI notes from the design doc', () => {

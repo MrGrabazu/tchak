@@ -128,8 +128,20 @@ function buildVoice(events: NotationEvent[], bar: NotationBar, voice: 'hands' | 
   return { notes, beams, tuplets };
 }
 
-/** Draws the bars into `element` (replacing its content), wrapping lines at `width`. */
-export function drawScore(element: HTMLElement, bars: NotationBar[], width: number): void {
+/** Where a bar was drawn: its note area, in the SVG's pixels (for the playback cursor). */
+export interface DrawnBar {
+  x: number;
+  width: number;
+  y: number;
+  height: number;
+}
+
+/**
+ * Draws the bars into `element` (replacing its content), wrapping lines at `width`.
+ * Returns where each bar was drawn, in bar order.
+ */
+export function drawScore(element: HTMLElement, bars: NotationBar[], width: number): DrawnBar[] {
+  const drawn: DrawnBar[] = [];
   element.innerHTML = '';
   const renderer = new Renderer(element as HTMLDivElement, Renderer.Backends.SVG);
   const context = renderer.getContext();
@@ -167,6 +179,14 @@ export function drawScore(element: HTMLElement, bars: NotationBar[], width: numb
       if (n === 0) stave.setMeasure(index + 1);
       if (index === bars.length - 1) stave.setEndBarType(FINAL_BAR_LINE);
       stave.setContext(context).draw();
+      const top = stave.getYForLine(0);
+      const bottom = stave.getYForLine(4);
+      drawn[index] = {
+        x: stave.getNoteStartX(),
+        width: Math.max(0, stave.getNoteEndX() - stave.getNoteStartX()),
+        y: top - 24,
+        height: bottom - top + 48,
+      };
 
       const hands = buildVoice(bar.hands, bar, 'hands');
       const feet = buildVoice(bar.feet, bar, 'feet');
@@ -186,4 +206,5 @@ export function drawScore(element: HTMLElement, bars: NotationBar[], width: numb
       previous = bar;
     });
   });
+  return drawn;
 }

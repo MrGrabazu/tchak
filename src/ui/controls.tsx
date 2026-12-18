@@ -32,6 +32,48 @@ export function Switch({
   );
 }
 
+export interface Choice<T extends string> {
+  value: T;
+  label: ReactNode;
+  hint?: ReactNode;
+  disabled?: boolean;
+}
+
+/** Exclusive choice shown as a column of options with a hint each (replaces radio buttons). */
+export function ChoiceList<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly Choice<T>[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="choice-list" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          disabled={option.disabled}
+          className={`choice-card ${value === option.value ? 'on' : ''}`}
+          onClick={() => onChange(option.value)}
+        >
+          <i aria-hidden="true" />
+          <span>
+            {option.label}
+            {option.hint && <small>{option.hint}</small>}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Number with − / + buttons; the number can also be typed, dragged or scrolled. */
 export function Stepper({
   value,

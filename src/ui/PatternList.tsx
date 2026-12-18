@@ -1,11 +1,17 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useI18n } from '../i18n/context';
-import { GROOVES, uniquePatternName } from '../model';
+import {
+  GROOVES,
+  uniquePatternName,
+  type KitElement,
+  type Pattern,
+  type VelocityMap,
+} from '../model';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
 import { ContextMenu } from './ContextMenu';
 import { Icon } from './Icon';
-import { DRAG, patternColour, patternInfo } from './labels';
+import { DRAG, patternColour, patternInfo, patternSummary } from './labels';
 
 export function RenameInput({
   initial,
@@ -37,6 +43,40 @@ export function RenameInput({
     />
   );
 }
+
+/** Columns of a pattern thumbnail (one per sixteenth of a 4/4 bar). */
+const THUMB_COLUMNS = 16;
+
+/** Dot-matrix summary of a pattern: one lane per colour family, strongest hit per slot. */
+export const PatternThumb = memo(function PatternThumb({
+  pattern,
+  kit,
+  velocities,
+  columns = THUMB_COLUMNS,
+}: {
+  pattern: Pattern;
+  kit: readonly KitElement[];
+  velocities: VelocityMap;
+  columns?: number;
+}) {
+  const lanes = useMemo(
+    () => patternSummary(pattern, kit, velocities, columns),
+    [pattern, kit, velocities, columns],
+  );
+  return (
+    <span
+      className="pattern-thumb"
+      aria-hidden="true"
+      style={{ gridTemplateColumns: `repeat(${columns}, 3px)` }}
+    >
+      {lanes.flatMap((lane, row) =>
+        lane.map((level, column) => (
+          <s key={`${row}:${column}`} className={level ? `l${level}` : undefined} />
+        )),
+      )}
+    </span>
+  );
+});
 
 export function PatternList() {
   const { t } = useI18n();
@@ -122,6 +162,7 @@ export function PatternList() {
               )}
               <span className="pattern-info">{patternInfo(p, t)}</span>
             </div>
+            <PatternThumb pattern={p} kit={project.kit} velocities={project.velocities} />
             <div className="pattern-actions" onDoubleClick={(e) => e.stopPropagation()}>
               <button
                 title={t('patterns.addToSong')}

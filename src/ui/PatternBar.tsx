@@ -14,9 +14,13 @@ export type EditorView = 'grid' | 'score';
 export function PatternBar({
   view,
   onViewChange,
+  velocityLane,
+  onVelocityLaneChange,
 }: {
   view: EditorView;
   onViewChange: (view: EditorView) => void;
+  velocityLane: boolean;
+  onVelocityLaneChange: (on: boolean) => void;
 }) {
   const { t } = useI18n();
   const pattern = useApp(currentPattern);
@@ -85,6 +89,18 @@ export function PatternBar({
       <SelectionBar />
 
       <div className="spacer" />
+
+      {view === 'grid' && (
+        <button
+          className={`icon-button ${velocityLane ? 'on' : 'flat'}`}
+          aria-pressed={velocityLane}
+          onClick={() => onVelocityLaneChange(!velocityLane)}
+          title={t('lane.toggle')}
+          aria-label={t('lane.toggle')}
+        >
+          <Icon name="velocity" />
+        </button>
+      )}
 
       <button
         className="icon-button flat"

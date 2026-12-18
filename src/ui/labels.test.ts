@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_ELEMENTS, PPQ } from '../model';
+import { BUILT_IN_ELEMENTS, DEFAULT_VELOCITIES, PPQ } from '../model';
 import {
   barsBefore,
   elementFamily,
+  formatDuration,
   hitHeight,
   patternColour,
   PATTERN_COLOURS,
+  patternSeconds,
+  patternSummary,
   positionParts,
+  scoreCursor,
+  SUMMARY_FAMILIES,
+  timingZone,
+  velocityZones,
 } from './labels';
 
 describe('elementFamily', () => {
@@ -74,6 +81,96 @@ describe('positionParts', () => {
 
   it('never goes below 1.1.1', () => {
     expect(positionParts(-10, [4, 4])).toEqual([1, 1, 1]);
+  });
+});
+
+describe('patternSummary', () => {
+  const kit = [
+    { id: 'crash', midiNote: 49 },
+    { id: 'hh_closed', midiNote: 42 },
+    { id: 'snare', midiNote: 38 },
+    { id: 'kick', midiNote: 36 },
+  ];
+  const pattern = {
+    bars: 1,
+    timeSignature: [4, 4] as const,
+    hits: [
+      { element: 'kick', tick: 0, velocity: 'normal' as const },
+      { element: 'hh_closed', tick: 0, velocity: 'ghost' as const },
+      { element: 'hh_closed', tick: PPQ / 4, velocity: 'accent' as const },
+      { element: 'snare', tick: PPQ, velocity: 120 },
+      { element: 'unknown', tick: 3 * PPQ, velocity: 'normal' as const },
+    ],
+  };
+
+  it('has one lane per family, cymbals on top and the kick at the bottom', () => {
+    const lanes = patternSummary(pattern, kit, DEFAULT_VELOCITIES, 4);
+    expect(lanes).toHaveLength(SUMMARY_FAMILIES.length);
+    expect(SUMMARY_FAMILIES[0]).toBe('brass');
+    expect(lanes[4]).toEqual([2, 0, 0, 0]); // kick
+    expect(lanes[0]).toEqual([0, 0, 0, 0]); // crash
+  });
+
+  it('keeps the strongest hit of each slot', () => {
+    const lanes = patternSummary(pattern, kit, DEFAULT_VELOCITIES, 4);
+    expect(lanes[1]).toEqual([3, 0, 0, 0]); // ghost then accent in the first beat
+    expect(lanes[3]).toEqual([0, 3, 0, 2]); // raw 120 = accent; unknown element = skin
+  });
+
+  it('spreads the hits over the columns', () => {
+    const lanes = patternSummary(pattern, kit, DEFAULT_VELOCITIES, 16);
+    expect(lanes[1]?.slice(0, 2)).toEqual([1, 3]);
+    expect(lanes[1]).toHaveLength(16);
+  });
+});
+
+describe('timingZone', () => {
+  it('reads tight, close or off on both sides', () => {
+    expect(timingZone(0)).toBe('tight');
+    expect(timingZone(-8)).toBe('tight');
+    expect(timingZone(15)).toBe('close');
+    expect(timingZone(-21)).toBe('off');
+  });
+});
+
+describe('formatDuration', () => {
+  it('writes minutes and seconds', () => {
+    expect(formatDuration(0)).toBe('0:00');
+    expect(formatDuration(65.4)).toBe('1:05');
+    expect(formatDuration(600)).toBe('10:00');
+  });
+});
+
+describe('patternSeconds', () => {
+  it('lasts the bars at the tempo', () => {
+    expect(patternSeconds({ bars: 2, timeSignature: [4, 4] }, 120)).toBeCloseTo(4);
+    expect(patternSeconds({ bars: 1, timeSignature: [6, 8] }, 60)).toBeCloseTo(3);
+  });
+});
+
+describe('velocityZones', () => {
+  it('splits halfway between the levels', () => {
+    const [low, high] = velocityZones({ ghost: 30, normal: 90, accent: 120 });
+    expect(low).toBeCloseTo(60 / 127);
+    expect(high).toBeCloseTo(105 / 127);
+  });
+});
+
+describe('scoreCursor', () => {
+  const boxes = [
+    { x: 80, width: 200, y: 10, height: 120 },
+    { x: 300, width: 100, y: 10, height: 120 },
+  ];
+
+  it('moves across the bar in proportion', () => {
+    expect(scoreCursor(boxes, 0, 4 * PPQ)).toEqual({ x: 80, width: 0, y: 10, height: 120 });
+    expect(scoreCursor(boxes, 4 * PPQ + 2 * PPQ, 4 * PPQ)?.x).toBe(350);
+  });
+
+  it('is null outside the score', () => {
+    expect(scoreCursor(boxes, 8 * PPQ, 4 * PPQ)).toBeNull();
+    expect(scoreCursor(boxes, -1, 4 * PPQ)).toBeNull();
+    expect(scoreCursor([], 0, 4 * PPQ)).toBeNull();
   });
 });
 

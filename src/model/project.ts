@@ -104,6 +104,26 @@ export function hitInCell(
   );
 }
 
+/**
+ * Sets the raw MIDI velocity (rounded, kept in 1–127) of an existing hit (velocity lane).
+ * Returns the pattern itself when there is no such hit or nothing changes.
+ */
+export function setHitVelocity(
+  pattern: Pattern,
+  element: string,
+  tick: Tick,
+  velocity: number,
+): Pattern {
+  const index = pattern.hits.findIndex((h) => h.element === element && h.tick === tick);
+  const hit = pattern.hits[index];
+  if (!hit || !Number.isFinite(velocity)) return pattern;
+  const value = Math.min(127, Math.max(1, Math.round(velocity)));
+  if (hit.velocity === value) return pattern;
+  const hits = [...pattern.hits];
+  hits[index] = { ...hit, velocity: value };
+  return { ...pattern, hits };
+}
+
 /** Mouse click cycle: empty → normal → accent → ghost → empty. */
 export const CLICK_CYCLE: Record<VelocityLevel | 'none', VelocityLevel | null> = {
   none: 'normal',

@@ -6,7 +6,9 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
+  type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { isAudible } from '../engine/schedule';
 import type { Engine } from '../engine/types';
@@ -20,6 +22,7 @@ import {
   ticksPerBar,
   unitTicks,
   velocityLevel,
+  velocityToMidi,
   type Hit,
   type Pattern,
 } from '../model';
@@ -88,13 +91,20 @@ function hitsByCell(pattern: Pattern, cellCount: number): Map<string, Hit> {
 const PAD_FLASH = 120;
 /** How long a row's lamp stays lit when playback plays one of its hits, in milliseconds. */
 const LAMP_FLASH = 110;
+/** How long a hit bar flashes when playback plays it, in milliseconds (see `.cell.flash`). */
+const HIT_FLASH = 240;
+/** How long a hit recorded live stays "white hot", in milliseconds (see `.cell.hot`). */
+const HOT_HIT = 1400;
 
 export function Grid({
   engine,
   layout,
+  velocityLane,
 }: {
   engine: Engine;
   layout: ReadonlyMap<string, string> | null;
+  /** Show the velocity lane under the rows. */
+  velocityLane: boolean;
 }) {
   const { t } = useI18n();
   const pattern = useApp(currentPattern);
@@ -106,6 +116,19 @@ export function Grid({
   const cursor = useApp(stepCell);
   const actions = useApp((s) => s);
   const { clickCell } = actions;
+  /** A take is recording this pattern. */
+  const recordingHere = useApp((s) => s.take !== null && s.take.patternId === pattern.id);
+  const replacing = useApp((s) => s.recordSettings.mode === 'replace');
+  const passes = useApp((s) => s.take?.passes);
+  /** Replace mode: elements whose old hits go as soon as they are played in this take. */
+  const toReplace = useMemo(() => {
+    if (!recordingHere || !replacing) return null;
+    const played = new Set(passes?.flatMap((p) => p.elements));
+    return new Set(kit.filter((e) => !played.has(e.id)).map((e) => e.id));
+  }, [recordingHere, replacing, passes, kit]);
+
+  /** Row shown in the velocity lane: the last row clicked. */
+  const [laneChoice, setLaneChoice] = useState<string | null>(null);
 
   // Rows struck from the keyboard light up briefly.
   const [struck, setStruck] = useState<ReadonlySet<string>>(new Set());
@@ -165,6 +188,34 @@ export function Grid({
     live.current = { hits, rows, muted, solo, beatStart };
   });
 
+  // Hits recorded live land "white hot", then cool down to their colour (a class, no render).
+  const previousHits = useRef<{ id: string; keys: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    const keys = new Set(pattern.hits.map((h) => `${h.element}:${h.tick}`));
+    const previous = previousHits.current;
+    previousHits.current = { id: pattern.id, keys };
+    const grid = gridRef.current;
+    if (!recordingHere || !grid || previous?.id !== pattern.id) return;
+    // Timers are not cleared on the next change: each hit cools down on its own.
+    for (const hit of pattern.hits) {
+      if (previous.keys.has(`${hit.element}:${hit.tick}`)) continue;
+      const cell = tickToCell(hit.tick, pattern.gridDivision);
+      const row = grid.querySelector(`.grid-row[data-row="${CSS.escape(hit.element)}"]`);
+      const element = row?.querySelector<HTMLElement>(`.cell[data-cell="${cell}"]`);
+      if (!element) continue;
+      element.classList.add('hot');
+      setTimeout(() => element.classList.remove('hot'), HOT_HIT);
+    }
+  }, [pattern, recordingHere]);
+
+  const laneId =
+    rows.find((r) => r.id === laneChoice)?.id ??
+    rows.find((r) => pattern.hits.some((h) => h.element === r.id))?.id ??
+    rows[0]?.id ??
+    null;
+  const laneElement = rows.find((r) => r.id === laneId) ?? null;
+  const laneDrag = useRef(0);
+
   useEffect(() => {
     const playhead = playheadRef.current;
     const grid = gridRef.current;
@@ -184,6 +235,22 @@ export function Grid({
         id,
         setTimeout(() => lamp.classList.remove('lit'), LAMP_FLASH),
       );
+    };
+
+    /** The hit bars of a column flash as the playhead passes them (a class, no render). */
+    const flashCells = (cell: number, ids: ReadonlySet<string>) => {
+      if (reducedMotion || !grid || ids.size === 0) return;
+      for (const element of grid.querySelectorAll<HTMLElement>(`.cell[data-cell="${cell}"]`)) {
+        const row = element.parentElement?.dataset.row;
+        if (!row || !ids.has(row)) continue;
+        element.classList.add('flash');
+        const key = `cell:${row}:${cell}`;
+        clearTimeout(timers.get(key));
+        timers.set(
+          key,
+          setTimeout(() => element.classList.remove('flash'), HIT_FLASH),
+        );
+      }
     };
 
     const hide = () => {
@@ -214,9 +281,14 @@ export function Grid({
 
       if (cell !== lastCell) {
         lastCell = cell;
+        const sounding = new Set<string>();
         for (const row of rows) {
-          if (hits.has(`${row.id}:${cell}`) && isAudible({ muted, solo }, row.id)) flash(row.id);
+          if (hits.has(`${row.id}:${cell}`) && isAudible({ muted, solo }, row.id)) {
+            flash(row.id);
+            sounding.add(row.id);
+          }
         }
+        flashCells(cell, sounding);
       }
     });
     return () => {
@@ -278,9 +350,49 @@ export function Grid({
     if (e.button !== 0) return;
     e.preventDefault();
     if (stepMode) actions.setStepCursor(cell);
+    setLaneChoice(element);
     const level = e.shiftKey ? 'accent' : e.altKey ? 'ghost' : undefined;
     const velocity = clickCell(element, cell, level);
     if (velocity !== null) engine.preview(element, velocity);
+  };
+
+  /** Velocity lane: drag a hit's bar up or down (one undo step per drag). */
+  const onLaneDown = (e: ReactPointerEvent<HTMLDivElement>, hit: Hit) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const target = e.currentTarget;
+    laneDrag.current += 1;
+    const key = `${hit.element}:${hit.tick}:${laneDrag.current}`;
+    let last = 0;
+    const apply = (clientY: number) => {
+      const rect = target.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      last = Math.min(127, Math.max(1, Math.round(((rect.bottom - clientY) / rect.height) * 127)));
+      actions.setHitVelocity(hit.element, hit.tick, last, key);
+    };
+    const move = (ev: PointerEvent) => apply(ev.clientY);
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      engine.preview(hit.element, last);
+    };
+    target.setPointerCapture?.(e.pointerId);
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+    apply(e.clientY);
+  };
+
+  /** Velocity lane from the keyboard: ↑/↓ (Shift: by 10). */
+  const onLaneKey = (e: KeyboardEvent, hit: Hit, value: number) => {
+    const step = e.shiftKey ? 10 : 1;
+    const delta = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+    if (delta === 0) return;
+    e.preventDefault();
+    // The arrows also move the step input cursor: not while on the lane.
+    e.stopPropagation();
+    actions.setHitVelocity(hit.element, hit.tick, value + delta, `${hit.element}:${hit.tick}:keys`);
   };
 
   const cellClass = (cell: number) => {
@@ -345,10 +457,12 @@ export function Grid({
           <div
             key={element.id}
             role="row"
+            data-row={element.id}
             className={[
               'grid-row',
               `f-${elementFamily(element)}`,
               isAudible({ muted, solo }, element.id) ? '' : 'silent',
+              toReplace?.has(element.id) ? 'to-replace' : '',
             ].join(' ')}
           >
             <div
@@ -358,7 +472,8 @@ export function Grid({
                 dropTarget === element.id ? 'drop-target' : '',
                 struck.has(element.id) ? 'struck' : '',
               ].join(' ')}
-              title={t('rows.menuHint')}
+              title={toReplace?.has(element.id) ? t('input.toReplace') : t('rows.menuHint')}
+              onClick={() => setLaneChoice(element.id)}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData(DRAG.row, String(kit.indexOf(element)));
@@ -418,6 +533,7 @@ export function Grid({
                 <div
                   key={cell}
                   role="gridcell"
+                  data-cell={cell}
                   aria-label={level ? t(`velocity.${level}`) : undefined}
                   title={offGrid ? t('editor.offGrid') : undefined}
                   className={`cell ${cellClass(cell)} ${level ?? ''} ${offGrid ? 'off-grid' : ''}`}
@@ -428,6 +544,63 @@ export function Grid({
             })}
           </div>
         ))}
+
+        {velocityLane && laneElement && (
+          <div
+            role="row"
+            className={`grid-row velocity-lane f-${elementFamily(laneElement)}`}
+            aria-label={t('lane.title')}
+          >
+            <div className="row-label lane-label">
+              <span className="label">{t('lane.title')}</span>
+              <select
+                className="lane-pick"
+                value={laneElement.id}
+                aria-label={t('lane.element')}
+                onChange={(e) => setLaneChoice(e.target.value)}
+              >
+                {rows.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {elementName(r, t)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {cols.map((_, cell) => {
+              const hit = hits.get(`${laneElement.id}:${cell}`);
+              const value = hit ? velocityToMidi(hit.velocity, velocities) : null;
+              return (
+                <div
+                  key={cell}
+                  role="gridcell"
+                  className={[
+                    'vel-cell',
+                    cellClass(cell),
+                    hit ? velocityLevel(hit.velocity, velocities) : '',
+                  ].join(' ')}
+                  style={value === null ? undefined : ({ '--v': value / 127 } as CSSProperties)}
+                  onPointerDown={hit ? (e) => onLaneDown(e, hit) : undefined}
+                >
+                  {hit && value !== null && (
+                    <>
+                      <span
+                        className="vel-bar"
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={t('lane.velocityOf', { element: elementName(laneElement, t) })}
+                        aria-valuemin={1}
+                        aria-valuemax={127}
+                        aria-valuenow={value}
+                        onKeyDown={(e) => onLaneKey(e, hit, value)}
+                      />
+                      <b className="vel-value">{value}</b>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       {hiddenCount > 0 && (
         <button className="text-button show-hidden" onClick={actions.showAllElements}>

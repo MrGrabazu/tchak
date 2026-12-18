@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { canExport, exportMidi, type MidiScope } from '../export/midi';
 import { exportMusicXml } from '../export/musicxml';
 import { useI18n } from '../i18n/context';
@@ -6,8 +6,10 @@ import { saveFile, showError } from '../platform/files';
 import { safeFileName } from '../platform/paths';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
+import { ChoiceList, Switch } from './controls';
 import { elementName } from './labels';
 import { documentName } from './useDocument';
+import { Window } from './Window';
 
 export const MIDI_EXTENSION = 'mid';
 export const MUSICXML_EXTENSION = 'musicxml';
@@ -73,117 +75,94 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div
-      className="dialog-backdrop"
-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    <Window
+      id="export"
+      className="small-window"
+      title={t('export.title')}
+      onClose={onClose}
+      onSubmit={() => void run()}
+      footer={
+        <>
+          <div className="spacer" />
+          <button type="button" className="text-button" onClick={onClose}>
+            {t('export.cancel')}
+          </button>
+          <button type="submit" className="primary-button" disabled={busy} autoFocus>
+            {t('export.confirm')}
+          </button>
+        </>
+      }
     >
-      <form
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="export-title"
-        // Keys stay in the dialog: Space must not start playback behind it.
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape') onClose();
-        }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run();
-        }}
-      >
-        <h2 id="export-title">{t('export.title')}</h2>
+      <div className="win-section">
+        <h3 className="column-title">{t('export.format')}</h3>
+        <ChoiceList
+          label={t('export.format')}
+          value={format}
+          onChange={setFormat}
+          options={[
+            { value: 'midi', label: t('export.formatMidi') },
+            { value: 'musicxml', label: t('export.formatMusicXml') },
+          ]}
+        />
+      </div>
 
-        <fieldset>
-          <legend>{t('export.format')}</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              name="format"
-              checked={format === 'midi'}
-              onChange={() => setFormat('midi')}
-            />
-            {t('export.formatMidi')}
-          </label>
-          <label className="choice">
-            <input
-              type="radio"
-              name="format"
-              checked={format === 'musicxml'}
-              onChange={() => setFormat('musicxml')}
-            />
-            {t('export.formatMusicXml')}
-          </label>
-        </fieldset>
+      <div className="win-section">
+        <h3 className="column-title">{t('export.content')}</h3>
+        <ChoiceList
+          label={t('export.content')}
+          value={content}
+          onChange={setContent}
+          options={[
+            {
+              value: 'song',
+              label: t('export.song'),
+              hint: songExportable ? undefined : t('export.songEmpty'),
+              disabled: !songExportable,
+            },
+            { value: 'pattern', label: t('export.pattern', { name: pattern.name }) },
+          ]}
+        />
+      </div>
 
-        <fieldset>
-          <legend>{t('export.content')}</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              name="content"
-              checked={content === 'song'}
-              disabled={!songExportable}
-              onChange={() => setContent('song')}
-            />
-            {t('export.song')}
-          </label>
-          {!songExportable && <p className="hint">{t('export.songEmpty')}</p>}
-          <label className="choice">
-            <input
-              type="radio"
-              name="content"
-              checked={content === 'pattern'}
-              onChange={() => setContent('pattern')}
-            />
-            {t('export.pattern', { name: pattern.name })}
-          </label>
-        </fieldset>
+      {format === 'midi' && project.swing > 0 && (
+        <div className="win-section">
+          <Switch checked={withSwing} onChange={setWithSwing}>
+            {t('export.swing', { amount: project.swing })}
+          </Switch>
+          <p className="hint">{t('export.swingHint')}</p>
+        </div>
+      )}
 
-        {format === 'midi' && project.swing > 0 && (
-          <div className="dialog-option">
-            <label className="choice">
-              <input
-                type="checkbox"
-                checked={withSwing}
-                onChange={(e) => setWithSwing(e.target.checked)}
-              />
-              {t('export.swing', { amount: project.swing })}
-            </label>
-            <p className="hint">{t('export.swingHint')}</p>
-          </div>
-        )}
-
-        <div className="dialog-option" hidden={format !== 'midi'}>
-          <label className="choice">
-            <input
-              type="checkbox"
-              checked={humanize}
-              onChange={(e) => setHumanize(e.target.checked)}
-            />
+      {format === 'midi' && (
+        <div className="win-section">
+          <Switch checked={humanize} onChange={setHumanize}>
             {t('export.humanize')}
-          </label>
+          </Switch>
           <p className="hint">{t('export.humanizeHint')}</p>
           {humanize && (
             <div className="humanize-fields">
               <label className="field">
-                {t('export.humanizeTiming')}
+                <span className="label">{t('export.humanizeTiming')}</span>
                 <input
+                  className="fader"
                   type="range"
                   min={0}
                   max={30}
                   value={timingMs}
+                  style={{ '--p': `${(timingMs / 30) * 100}%` } as CSSProperties}
                   onChange={(e) => setTimingMs(Number(e.target.value))}
                 />
                 <span className="value">{timingMs}</span>
               </label>
               <label className="field">
-                {t('export.humanizeVelocity')}
+                <span className="label">{t('export.humanizeVelocity')}</span>
                 <input
+                  className="fader"
                   type="range"
                   min={0}
                   max={30}
                   value={velocityRange}
+                  style={{ '--p': `${(velocityRange / 30) * 100}%` } as CSSProperties}
                   onChange={(e) => setVelocityRange(Number(e.target.value))}
                 />
                 <span className="value">{velocityRange}</span>
@@ -191,18 +170,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </div>
+      )}
 
-        <p className="hint">{format === 'midi' ? t('export.notes') : t('export.musicXmlNotes')}</p>
-
-        <div className="dialog-buttons">
-          <button type="button" className="text-button" onClick={onClose}>
-            {t('export.cancel')}
-          </button>
-          <button type="submit" className="primary-button" disabled={busy} autoFocus>
-            {t('export.confirm')}
-          </button>
-        </div>
-      </form>
-    </div>
+      <p className="hint">{format === 'midi' ? t('export.notes') : t('export.musicXmlNotes')}</p>
+    </Window>
   );
 }

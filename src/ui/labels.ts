@@ -4,12 +4,16 @@ import {
   PPQ,
   beatTicks,
   isBuiltInElement,
+  patternLength,
   ticksPerBar,
+  velocityLevel,
   type BuiltInElementId,
   type KitElement,
   type Pattern,
   type TimeSignature,
   type Velocity,
+  type VelocityLevel,
+  type VelocityMap,
 } from '../model';
 
 /** Colour family of a grid row: metal for cymbals and hi-hats, skin for drums, ember for the kick. */
@@ -66,6 +70,98 @@ export function patternColour(index: number): string {
 export function hitHeight(velocity: Velocity): number | null {
   if (typeof velocity !== 'number') return null;
   return Math.round(Math.min(1, Math.max(0.15, velocity / 127)) * 100) / 100;
+}
+
+/** Lanes of a pattern summary, top to bottom: cymbals, hi-hats, toms, snare, kick. */
+export const SUMMARY_FAMILIES: readonly ElementFamily[] = [
+  'brass',
+  'patina',
+  'steel',
+  'skin',
+  'ember',
+];
+
+/** Strength shown by a summary cell: 0 = nothing, 1 = ghost, 2 = normal, 3 = accent. */
+export type SummaryLevel = 0 | 1 | 2 | 3;
+
+const SUMMARY_LEVEL: Record<VelocityLevel, SummaryLevel> = { ghost: 1, normal: 2, accent: 3 };
+
+/**
+ * A pattern squeezed into `columns` time slots per lane (`SUMMARY_FAMILIES` order), for the
+ * pattern list thumbnails and the song blocks. Each cell holds the strongest hit of its
+ * family in that slot. Elements missing from the kit count as skin.
+ */
+export function patternSummary(
+  pattern: Pick<Pattern, 'bars' | 'timeSignature' | 'hits'>,
+  kit: readonly Pick<KitElement, 'id' | 'midiNote'>[],
+  velocities: VelocityMap,
+  columns: number,
+): SummaryLevel[][] {
+  const count = Math.max(1, Math.floor(columns));
+  const lanes = SUMMARY_FAMILIES.map(() => new Array<SummaryLevel>(count).fill(0));
+  const familyOf = new Map(kit.map((e) => [e.id, elementFamily(e)]));
+  const length = patternLength(pattern);
+  if (length <= 0) return lanes;
+  for (const hit of pattern.hits) {
+    const lane = lanes[SUMMARY_FAMILIES.indexOf(familyOf.get(hit.element) ?? 'skin')];
+    const column = Math.min(count - 1, Math.max(0, Math.floor((hit.tick / length) * count)));
+    const level = SUMMARY_LEVEL[velocityLevel(hit.velocity, velocities)];
+    if (lane && level > (lane[column] ?? 0)) lane[column] = level;
+  }
+  return lanes;
+}
+
+/** How a timing offset (ms, early < 0 < late) reads on the take bar's meter. */
+export type TimingZone = 'tight' | 'close' | 'off';
+
+/** Within ±8 ms: tight; within ±20 ms: close; further: off. */
+export function timingZone(ms: number): TimingZone {
+  const off = Math.abs(ms);
+  return off <= 8 ? 'tight' : off <= 20 ? 'close' : 'off';
+}
+
+/** "1:05" for 65 seconds (minutes are not padded, hours are not used). */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Duration of a pattern played once, in seconds, at a tempo in quarter notes per minute. */
+export function patternSeconds(pattern: Pick<Pattern, 'bars' | 'timeSignature'>, tempo: number) {
+  return (patternLength(pattern) / PPQ) * (60 / tempo);
+}
+
+/**
+ * Where the velocity gauge changes zone (0–1 of its width): halfway between the ghost and
+ * normal velocities, and between the normal and accent velocities.
+ */
+export function velocityZones(map: VelocityMap): [number, number] {
+  return [(map.ghost + map.normal) / 2 / 127, (map.normal + map.accent) / 2 / 127];
+}
+
+/** Where a bar of the score was drawn: the stave's note area, in the score's pixels. */
+export interface ScoreBarBox {
+  x: number;
+  width: number;
+  y: number;
+  height: number;
+}
+
+/**
+ * Playback cursor on the score: the bar's box, with x moved in proportion to the position
+ * inside the bar (an approximation: notes are not evenly spaced). Null outside the score.
+ */
+export function scoreCursor(
+  boxes: readonly ScoreBarBox[],
+  tick: number,
+  barTicks: number,
+): ScoreBarBox | null {
+  if (barTicks <= 0 || !Number.isFinite(tick) || tick < 0) return null;
+  const bar = Math.floor(tick / barTicks);
+  const box = boxes[bar];
+  if (!box) return null;
+  const fraction = (tick - bar * barTicks) / barTicks;
+  return { ...box, x: box.x + fraction * box.width, width: 0 };
 }
 
 /** Bar, beat and sixteenth (all 1-based) of a tick inside a pattern, for the display. */

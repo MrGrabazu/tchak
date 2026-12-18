@@ -31,7 +31,10 @@ import {
   setElementKey,
   setElementVisible,
   setHit,
+  setHitVelocity,
   setSectionRepeat,
+  liveHitOffset,
+  ticksToMs,
   showAllElements,
   tempoFromDisplay,
   tickToCell,
@@ -69,7 +72,15 @@ export interface Take {
   patternId: string;
   /** Passes that recorded something, in order, with the elements played in each. */
   passes: { index: number; elements: string[] }[];
+  /**
+   * How early (negative) or late (positive) the last hits recorded were, in milliseconds,
+   * before quantization; oldest first, at most `TAKE_OFFSETS` of them.
+   */
+  offsets: number[];
 }
+
+/** Hits remembered by the early/late indicator. */
+export const TAKE_OFFSETS = 8;
 
 export interface AppState {
   /** The project, with undo/redo. */
@@ -119,6 +130,11 @@ export interface AppState {
    */
   clickCell: (element: string, cell: number, level?: VelocityLevel) => Velocity | null;
   clearPattern: () => void;
+  /**
+   * Velocity lane: sets the raw MIDI velocity (1–127) of a hit of the current pattern.
+   * Changes sharing `coalesceKey` (one drag) are undone in one step.
+   */
+  setHitVelocity: (element: string, tick: number, velocity: number, coalesceKey?: string) => void;
 
   // ---------- project settings ----------
   setDisplayTempo: (display: number) => void;
@@ -368,6 +384,12 @@ export function createAppStore(project: Project) {
 
       clearPattern: () => updatePattern((p) => ({ ...p, hits: [] })),
 
+      setHitVelocity: (element, tick, velocity, coalesceKey) => {
+        const pattern = currentPattern(get());
+        const next = setHitVelocity(pattern, element, tick, velocity);
+        if (next !== pattern) updatePattern(() => next, coalesceKey && `velocity:${coalesceKey}`);
+      },
+
       setDisplayTempo: (display) => {
         const ts = currentPattern(get()).timeSignature;
         const tempo = clamp(tempoFromDisplay(display, ts), TEMPO_RANGE);
@@ -526,7 +548,7 @@ export function createAppStore(project: Project) {
         if (get().take) return;
         takeCounter += 1;
         set({
-          take: { id: takeCounter, patternId: currentPattern(get()).id, passes: [] },
+          take: { id: takeCounter, patternId: currentPattern(get()).id, passes: [], offsets: [] },
           playMode: 'pattern',
         });
       },
@@ -566,7 +588,14 @@ export function createAppStore(project: Project) {
         const elements = current.elements.includes(element)
           ? current.elements
           : [...current.elements, element];
-        set({ take: { ...take, passes: [...earlier, { index: place.pass, elements }] } });
+        const offset = ticksToMs(liveHitOffset(absTick, division), s.history.present.tempo);
+        set({
+          take: {
+            ...take,
+            passes: [...earlier, { index: place.pass, elements }],
+            offsets: [...take.offsets, Math.round(offset * 10) / 10].slice(-TAKE_OFFSETS),
+          },
+        });
         return true;
       },
 

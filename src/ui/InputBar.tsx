@@ -7,7 +7,55 @@ import { currentPattern, type RecordMode } from '../store/appStore';
 import { useApp } from '../store/context';
 import { Switch } from './controls';
 import { Icon } from './Icon';
-import { GRID_DIVISIONS, gridDivisionLabel } from './labels';
+import { GRID_DIVISIONS, gridDivisionLabel, timingZone } from './labels';
+
+/** Offsets shown by the early/late meter, in milliseconds each side of the grid line. */
+const METER_RANGE = 30;
+
+/**
+ * Early/late indicator: where the last hits fell around the grid line, before quantization
+ * (newest brightest), and their average.
+ */
+function TimingMeter() {
+  const { t, locale } = useI18n();
+  const offsets = useApp((s) => s.take?.offsets);
+  const list = offsets ?? [];
+  const average = list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
+  const format = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+    signDisplay: 'exceptZero',
+  });
+
+  return (
+    <div className="field timing" title={t('input.timingHint')}>
+      <span className="label">{t('input.early')}</span>
+      <div className="timing-meter" aria-hidden="true">
+        {list.map((ms, i) => (
+          <s
+            key={`${list.length - i}:${ms}`}
+            className={`zone-${timingZone(ms)} ${i === list.length - 1 ? 'latest' : ''}`}
+            style={
+              {
+                left: `${50 + (Math.max(-METER_RANGE, Math.min(METER_RANGE, ms)) / METER_RANGE) * 50}%`,
+                opacity: 0.25 + (0.75 * (i + 1)) / list.length,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </div>
+      <span className="label">{t('input.late')}</span>
+      <span
+        className={`timing-value ${average === null ? '' : `zone-${timingZone(average)}`}`}
+        role="status"
+      >
+        {average === null
+          ? t('input.noTiming')
+          : t('input.timingMs', { ms: format.format(average) })}
+      </span>
+    </div>
+  );
+}
 
 /** While recording: the take's state, its passes, and the settings it uses. */
 function TakeBar({ countIn }: { countIn: CountIn | null }) {
@@ -40,6 +88,7 @@ function TakeBar({ countIn }: { countIn: CountIn | null }) {
         <Icon name="undo" />
         {t('input.undoPass')}
       </button>
+      <TimingMeter />
       <div className="spacer" />
       <div className="take-settings">
         <b>{quantize}</b>·

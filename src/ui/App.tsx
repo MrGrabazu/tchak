@@ -13,6 +13,7 @@ import { MidiDialog } from './MidiDialog';
 import { PatternBar, type EditorView } from './PatternBar';
 import { PatternList } from './PatternList';
 import { SongTimeline } from './SongTimeline';
+import { SongView } from './SongView';
 import { StatusBar } from './StatusBar';
 import { Transport } from './Transport';
 import { useDocument, type OpenedMidi } from './useDocument';
@@ -42,6 +43,10 @@ export function App({ engine }: { engine: Engine }) {
   useSoundKits(engine, openSounds);
   /** Grid (editing) or drum score (reading, printing). */
   const [view, setView] = useState<EditorView>('grid');
+  /** Velocity lane under the grid (not remembered across launches). */
+  const [velocityLane, setVelocityLane] = useState(false);
+  /** The song, large, in place of the editor. */
+  const [songExpanded, setSongExpanded] = useState(false);
   const [importing, setImporting] = useState<OpenedMidi | null>(null);
   const {
     name,
@@ -53,7 +58,15 @@ export function App({ engine }: { engine: Engine }) {
     readMidiFile,
     replaceWithImport,
   } = useDocument(engine);
-  const { recording, countIn, toggleRecord } = useRecorder(engine);
+  const recorder = useRecorder(engine);
+  const { recording, countIn } = recorder;
+  const recorderToggle = recorder.toggleRecord;
+  // A take is recorded in the grid: the large song view gives way.
+  const songShown = songExpanded && !recording;
+  const toggleRecord = useCallback(() => {
+    setSongExpanded(false);
+    recorderToggle();
+  }, [recorderToggle]);
   const layout = useKeyboardLayout();
   useDrumKeys(engine);
   useMidiDrums(engine);
@@ -131,38 +144,47 @@ export function App({ engine }: { engine: Engine }) {
       />
       <div className="workspace">
         <PatternList />
-        <main className="editor">
-          <PatternBar view={view} onViewChange={setView} />
-          <InputBar
-            recording={recording}
-            countIn={countIn}
-            onOpenMapping={() => setMapping(true)}
-            onOpenMidi={() => setMidiSettings(true)}
-            onOpenSounds={openSounds}
-          />
-          <div className="grid-well">
-            {view === 'grid' ? (
-              <Grid engine={engine} layout={layout} />
-            ) : (
-              <Suspense fallback={<p className="hint">{t('score.loading')}</p>}>
-                <ScoreView />
-              </Suspense>
-            )}
-            {countIn && view === 'grid' && (
-              <div className="count-in-overlay" aria-hidden="true">
-                <b key={countIn.beat}>{countIn.beat}</b>
-                <div className="count-in-pips">
-                  {Array.from({ length: countIn.beats }, (_, i) => (
-                    <s key={i} className={i < countIn.beat ? 'on' : ''} />
-                  ))}
+        {songShown ? (
+          <SongView engine={engine} onCollapse={() => setSongExpanded(false)} />
+        ) : (
+          <main className="editor">
+            <PatternBar
+              view={view}
+              onViewChange={setView}
+              velocityLane={velocityLane}
+              onVelocityLaneChange={setVelocityLane}
+            />
+            <InputBar
+              recording={recording}
+              countIn={countIn}
+              onOpenMapping={() => setMapping(true)}
+              onOpenMidi={() => setMidiSettings(true)}
+              onOpenSounds={openSounds}
+            />
+            <div className={`grid-well ${view === 'score' ? 'desk' : ''}`}>
+              {view === 'grid' ? (
+                <Grid engine={engine} layout={layout} velocityLane={velocityLane} />
+              ) : (
+                <Suspense fallback={<p className="hint">{t('score.loading')}</p>}>
+                  <ScoreView engine={engine} />
+                </Suspense>
+              )}
+              {countIn && view === 'grid' && (
+                <div className="count-in-overlay" aria-hidden="true">
+                  <b key={countIn.beat}>{countIn.beat}</b>
+                  <div className="count-in-pips">
+                    {Array.from({ length: countIn.beats }, (_, i) => (
+                      <s key={i} className={i < countIn.beat ? 'on' : ''} />
+                    ))}
+                  </div>
+                  <span>{t('input.countInBar')}</span>
                 </div>
-                <span>{t('input.countInBar')}</span>
-              </div>
-            )}
-          </div>
-        </main>
+              )}
+            </div>
+          </main>
+        )}
       </div>
-      <SongTimeline engine={engine} />
+      {!songShown && <SongTimeline engine={engine} onExpand={() => setSongExpanded(true)} />}
       <StatusBar engine={engine} view={view} recording={recording} />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {importing && (

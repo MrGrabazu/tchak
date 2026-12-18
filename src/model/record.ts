@@ -1,5 +1,5 @@
 import { setHit } from './project';
-import { quantize } from './time';
+import { gridStep, quantize, tickSeconds } from './time';
 import type { Pattern, Tick, Velocity } from './types';
 
 /**
@@ -40,6 +40,23 @@ export function placeLiveHit(
     pass += 1;
   }
   return pass < 0 ? null : { pass, tick };
+}
+
+/**
+ * How far a hit played live was from the nearest grid line, before quantization, in ticks:
+ * negative = early, positive = late (early/late indicator of the take bar).
+ *
+ * @param absTick timeline position heard when the key was pressed (may be negative)
+ */
+export function liveHitOffset(absTick: number, gridDivision: number): Tick {
+  if (!Number.isFinite(absTick)) return 0;
+  const step = gridStep(gridDivision);
+  return absTick - Math.round(absTick / step) * step;
+}
+
+/** A tick offset in milliseconds at a tempo (quarter notes per minute). */
+export function ticksToMs(ticks: Tick, tempo: number): number {
+  return ticks * tickSeconds(tempo) * 1000;
 }
 
 /**

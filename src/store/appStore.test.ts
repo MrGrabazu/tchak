@@ -7,6 +7,7 @@ import {
   isDirty,
   playbackSnapshot,
   stepCell,
+  TAKE_OFFSETS,
 } from './appStore';
 
 function setup() {
@@ -356,6 +357,40 @@ describe('live recording', () => {
     const { state } = recording();
     state().endTake();
     expect(state().recordHit('snare', PPQ, 'normal')).toBe(false);
+  });
+
+  it('remembers how early or late the last hits were, before quantization', () => {
+    const { state } = recording();
+    state().setDisplayTempo(120); // a quarter note lasts 500 ms
+    state().recordHit('snare', PPQ + PPQ / 50, 'normal'); // 10 ms late
+    state().recordHit('snare', 2 * PPQ - PPQ / 25, 'normal'); // 20 ms early
+    expect(state().take?.offsets).toEqual([10, -20]);
+    state().recordHit('snare', -PPQ, 'normal'); // count-in: not recorded
+    expect(state().take?.offsets).toHaveLength(2);
+    for (let i = 0; i < 10; i++) state().recordHit('kick', 2 * PPQ, 'normal');
+    expect(state().take?.offsets).toHaveLength(TAKE_OFFSETS);
+  });
+});
+
+describe('setHitVelocity', () => {
+  it('sets a raw velocity, one undo step per drag', () => {
+    const { state, pattern } = setup();
+    state().clickCell('snare', 4);
+    const tick = PPQ;
+    for (const v of [90, 80, 70]) state().setHitVelocity('snare', tick, v, 'drag-1');
+    expect(pattern().hits.find((h) => h.element === 'snare')?.velocity).toBe(70);
+    state().setHitVelocity('snare', tick, 50, 'drag-2');
+    state().undo();
+    expect(pattern().hits.find((h) => h.element === 'snare')?.velocity).toBe(70);
+    state().undo();
+    expect(pattern().hits.find((h) => h.element === 'snare')?.velocity).toBe('normal');
+  });
+
+  it('changes nothing for a cell without a hit', () => {
+    const { state } = setup();
+    const before = state().history;
+    state().setHitVelocity('snare', 0, 64, 'drag');
+    expect(state().history).toBe(before);
   });
 });
 
