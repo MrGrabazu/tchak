@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { Icon } from './Icon';
 
 export interface FileActions {
   newProject: () => void;
@@ -49,11 +50,15 @@ export function FileMenu({
           setAnchor(anchor ? null : { x: rect.left, y: rect.bottom + 4 });
         }}
       >
-        {t('file.menu')} ▾
+        {t('file.menu')}
+        <Icon name="chevron" size={12} />
       </button>
-      <span className="document-name" title={dirty ? t('file.unsavedMark') : undefined}>
-        {name}
-        {dirty && <span className="dirty-mark"> •</span>}
+      <span className="document">
+        <span className="label">{t('file.project')}</span>
+        <span className="document-name" title={dirty ? t('file.unsavedMark') : name}>
+          {name}
+          {dirty && <span className="dirty-mark"> •</span>}
+        </span>
       </span>
       {anchor && (
         <ContextMenu x={anchor.x} y={anchor.y} items={items} onClose={close} opener={button} />

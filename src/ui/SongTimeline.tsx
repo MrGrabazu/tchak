@@ -1,13 +1,11 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import { REPEAT_RANGE } from '../model';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
-import { DRAG, barsLabel } from './labels';
-
-/** Block colours, picked by the pattern's position in the pattern list. */
-const COLOURS = ['#5b8def', '#ff7a3d', '#c26bff', '#4cc38a', '#e8c547', '#ef5b7a', '#4cc3c3'];
+import { Icon } from './Icon';
+import { DRAG, barsLabel, patternColour } from './labels';
 
 export function SongTimeline({ engine }: { engine: Engine }) {
   const { t } = useI18n();
@@ -58,6 +56,18 @@ export function SongTimeline({ engine }: { engine: Engine }) {
     <section className="song">
       <div className="song-header">
         <h2>{t('song.title')}</h2>
+        {song.length > 0 && (
+          <span className="song-length">
+            {barsLabel(
+              song.reduce(
+                (sum, s) =>
+                  sum + (patterns.find((p) => p.id === s.patternId)?.bars ?? 0) * s.repeat,
+                0,
+              ),
+              t,
+            )}
+          </span>
+        )}
         <span className="hint">{t('song.hint')}</span>
       </div>
       <div
@@ -82,10 +92,13 @@ export function SongTimeline({ engine }: { engine: Engine }) {
                 playMode === 'song' && playingSection === index ? 'playing' : '',
                 dropIndex === index ? 'drop-before' : '',
               ].join(' ')}
-              style={{
-                borderTopColor: COLOURS[patternIndex % COLOURS.length],
-                flexBasis: `${Math.min(320, 70 + bars * 12)}px`,
-              }}
+              style={
+                {
+                  '--pc': patternColour(patternIndex),
+                  '--n': section.repeat,
+                  flexBasis: `${Math.min(320, 70 + bars * 12)}px`,
+                } as CSSProperties
+              }
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData(DRAG.section, String(index));
@@ -103,7 +116,7 @@ export function SongTimeline({ engine }: { engine: Engine }) {
                   aria-label={t('song.remove')}
                   onClick={() => actions.removeSection(index)}
                 >
-                  ✕
+                  <Icon name="close" size={12} />
                 </button>
               </div>
               <div className="block-bottom" onDoubleClick={(e) => e.stopPropagation()}>
@@ -135,7 +148,7 @@ export function SongTimeline({ engine }: { engine: Engine }) {
           title={t('patterns.addToSong')}
           aria-label={t('patterns.addToSong')}
         >
-          ＋
+          <Icon name="plus" />
         </button>
       </div>
     </section>

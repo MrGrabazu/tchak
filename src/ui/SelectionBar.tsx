@@ -1,6 +1,7 @@
 import { useI18n } from '../i18n/context';
 import { barSelection } from '../store/appStore';
 import { useApp } from '../store/context';
+import { Icon } from './Icon';
 
 /** Actions on the selected bars. Without a selection, says how to make one. */
 export function SelectionBar() {
@@ -49,21 +50,21 @@ export function SelectionBar() {
       <button className="text-button" onClick={actions.clearBars}>
         {t('bars.clear')}
       </button>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={loopSelection}
-          onChange={(e) => actions.setLoopSelection(e.target.checked)}
-        />
-        {t('bars.loop')}
-      </label>
       <button
-        className="text-button"
+        className={`text-button ${loopSelection ? 'on' : ''}`}
+        aria-pressed={loopSelection}
+        onClick={() => actions.setLoopSelection(!loopSelection)}
+      >
+        <Icon name="loop" />
+        {t('bars.loop')}
+      </button>
+      <button
+        className="icon-button flat"
         onClick={actions.clearSelection}
         title={t('bars.deselect')}
         aria-label={t('bars.deselect')}
       >
-        ✕
+        <Icon name="close" />
       </button>
     </div>
   );

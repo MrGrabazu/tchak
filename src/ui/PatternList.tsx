@@ -1,12 +1,13 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { useI18n } from '../i18n/context';
 import { GROOVES, uniquePatternName } from '../model';
 import { currentPattern } from '../store/appStore';
 import { useApp } from '../store/context';
 import { ContextMenu } from './ContextMenu';
-import { DRAG, patternInfo } from './labels';
+import { Icon } from './Icon';
+import { DRAG, patternColour, patternInfo } from './labels';
 
-function RenameInput({
+export function RenameInput({
   initial,
   onDone,
 }: {
@@ -58,7 +59,7 @@ export function PatternList() {
         <div className="sidebar-buttons">
           <button
             ref={grooveButton}
-            className="icon-button small"
+            className="icon-button flat"
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               setGrooveMenu(grooveMenu ? null : { x: rect.left, y: rect.bottom + 4 });
@@ -67,15 +68,15 @@ export function PatternList() {
             aria-label={t('grooves.menu')}
             aria-haspopup="menu"
           >
-            ♫
+            <Icon name="note" />
           </button>
           <button
-            className="icon-button small"
+            className="icon-button flat"
             onClick={addPattern}
             title={t('patterns.add')}
             aria-label={t('patterns.add')}
           >
-            ＋
+            <Icon name="plus" />
           </button>
         </div>
       </div>
@@ -93,10 +94,11 @@ export function PatternList() {
       )}
 
       <ul className="pattern-list">
-        {project.patterns.map((p) => (
+        {project.patterns.map((p, index) => (
           <li
             key={p.id}
             className={p.id === currentId ? 'on' : ''}
+            style={{ '--pc': patternColour(index) } as CSSProperties}
             draggable={editing !== p.id}
             onDragStart={(e) => {
               e.dataTransfer.setData(DRAG.pattern, p.id);
@@ -129,7 +131,7 @@ export function PatternList() {
                   actions.addSection(p.id);
                 }}
               >
-                ⤓
+                <Icon name="toSong" />
               </button>
               <button
                 title={t('patterns.duplicate')}
@@ -139,7 +141,7 @@ export function PatternList() {
                   actions.duplicatePattern(p.id, t('defaults.copyName', { name: p.name }));
                 }}
               >
-                ⧉
+                <Icon name="duplicate" />
               </button>
               <button
                 title={canDelete ? t('patterns.delete') : t('patterns.lastOne')}
@@ -150,7 +152,7 @@ export function PatternList() {
                   actions.deletePattern(p.id);
                 }}
               >
-                ✕
+                <Icon name="trash" />
               </button>
             </div>
           </li>

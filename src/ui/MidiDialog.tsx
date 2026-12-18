@@ -1,37 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useStore } from 'zustand';
-import { RustEngine, type EngineStatus } from '../engine/rustEngine';
+import { RustEngine } from '../engine/rustEngine';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import { notesForElement } from '../input/midiMap';
 import { useApp } from '../store/context';
 import { midiStore, type MidiState } from '../store/midiStore';
 import { elementName } from './labels';
+import { round1, useEngineStatus } from './useEngineStatus';
 import { openMidiDevice, refreshMidiDevices } from './useMidiDrums';
 
 const useMidi = <T,>(selector: (s: MidiState) => T) => useStore(midiStore, selector);
 
-const round1 = (x: number) => Math.round(x * 10) / 10;
-
 /** Which audio engine plays, and its measured delays (refreshed every second). */
 function EngineLine({ engine }: { engine: Engine }) {
   const { t } = useI18n();
-  const [status, setStatus] = useState<EngineStatus | null>(null);
-  useEffect(() => {
-    if (!(engine instanceof RustEngine)) return;
-    let alive = true;
-    const refresh = () =>
-      void engine
-        .status()
-        .then((s) => alive && setStatus(s))
-        .catch(() => {});
-    refresh();
-    const timer = setInterval(refresh, 1000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [engine]);
+  const status = useEngineStatus(engine);
 
   if (!(engine instanceof RustEngine)) return <p className="hint">{t('engine.web')}</p>;
   if (!status || status.blockFrames === 0) return <p className="hint">{t('engine.native')}</p>;

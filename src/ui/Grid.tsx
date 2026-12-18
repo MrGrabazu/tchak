@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type MouseEvent,
+} from 'react';
 import { isAudible } from '../engine/schedule';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
@@ -18,7 +27,7 @@ import { keyLabel } from '../input/keys';
 import { barSelection, currentPattern, stepCell } from '../store/appStore';
 import { useApp } from '../store/context';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { DRAG, elementName } from './labels';
+import { DRAG, elementFamily, elementName, hitHeight } from './labels';
 import { onPad } from './padEvents';
 
 interface ColumnInfo {
@@ -77,6 +86,8 @@ function hitsByCell(pattern: Pattern, cellCount: number): Map<string, Hit> {
 
 /** How long a row stays lit after a drum key, in milliseconds. */
 const PAD_FLASH = 120;
+/** How long a row's lamp stays lit when playback plays one of its hits, in milliseconds. */
+const LAMP_FLASH = 110;
 
 export function Grid({
   engine,
@@ -135,16 +146,85 @@ export function Grid({
   const rows = kit.filter((e) => e.visible);
   const hiddenCount = kit.length - rows.length;
 
-  const [playCell, setPlayCell] = useState<number | null>(null);
-  useEffect(
-    () =>
-      engine.onPosition((pos) =>
-        setPlayCell(
-          pos && pos.patternId === pattern.id ? Math.floor(pos.patternTick / step) : null,
-        ),
-      ),
-    [engine, step, pattern.id],
-  );
+  // Playback is drawn outside React (one playhead element, row lamps), so the grid does not
+  // render again on every step.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const playheadRef = useRef<HTMLDivElement>(null);
+  const numberRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const lampRefs = useRef(new Map<string, HTMLElement>());
+  /** First column of the beat each column is in (the beat number lights up). */
+  const beatStart = useMemo(() => {
+    const starts: number[] = [];
+    for (let cell = 0; cell < cols.length; cell++) {
+      starts.push(cols[cell]?.label ? cell : (starts[cell - 1] ?? 0));
+    }
+    return starts;
+  }, [cols]);
+  const live = useRef({ hits, rows, muted, solo, beatStart });
+  useEffect(() => {
+    live.current = { hits, rows, muted, solo, beatStart };
+  });
+
+  useEffect(() => {
+    const playhead = playheadRef.current;
+    const grid = gridRef.current;
+    const numbers = numberRefs.current;
+    const lamps = lampRefs.current;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    let lastCell = -1;
+    let litNumber: HTMLElement | null = null;
+
+    const flash = (id: string) => {
+      const lamp = lamps.get(id);
+      if (!lamp) return;
+      lamp.classList.add('lit');
+      clearTimeout(timers.get(id));
+      timers.set(
+        id,
+        setTimeout(() => lamp.classList.remove('lit'), LAMP_FLASH),
+      );
+    };
+
+    const hide = () => {
+      playhead?.classList.remove('visible');
+      litNumber?.classList.remove('now');
+      litNumber = null;
+      lastCell = -1;
+    };
+
+    const unsubscribe = engine.onPosition((pos) => {
+      if (!pos || pos.patternId !== pattern.id || !playhead || !grid) return hide();
+      const exact = pos.patternTick / step;
+      const cell = Math.floor(exact);
+      const number = numbers[cell];
+      if (!number) return hide();
+
+      const x = number.offsetLeft + (reducedMotion ? 0 : (exact - cell) * number.offsetWidth);
+      const top = number.offsetTop;
+      playhead.style.transform = `translate(${x.toFixed(1)}px, ${top}px)`;
+      playhead.style.height = `${grid.clientHeight - top}px`;
+      playhead.classList.add('visible');
+
+      const { hits, rows, muted, solo, beatStart } = live.current;
+      const beatNumber = numbers[beatStart[cell] ?? cell] ?? null;
+      if (beatNumber !== litNumber) litNumber?.classList.remove('now');
+      beatNumber?.classList.add('now');
+      litNumber = beatNumber;
+
+      if (cell !== lastCell) {
+        lastCell = cell;
+        for (const row of rows) {
+          if (hits.has(`${row.id}:${cell}`) && isAudible({ muted, solo }, row.id)) flash(row.id);
+        }
+      }
+    });
+    return () => {
+      unsubscribe();
+      hide();
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  }, [engine, step, pattern.id]);
 
   const [menu, setMenu] = useState<{ x: number; y: number; elementId: string } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -208,7 +288,6 @@ export function Grid({
     return [
       c?.barStart ? 'bar-start' : '',
       c?.accent ? 'accent-col' : '',
-      cell === playCell ? 'playing' : '',
       stepMode && cell === cursor ? 'step-cursor' : '',
       c && isSelected(c.bar) ? 'in-selection' : '',
     ].join(' ');
@@ -223,12 +302,14 @@ export function Grid({
   return (
     <>
       <div
+        ref={gridRef}
         className="grid"
         role="grid"
         style={{
           gridTemplateColumns: `var(--label-width) repeat(${cols.length}, minmax(14px, 1fr))`,
         }}
       >
+        <div ref={playheadRef} className="playhead" aria-hidden="true" />
         <div className="grid-corner" />
         {barSpans.map((span, bar) => (
           <button
@@ -243,19 +324,33 @@ export function Grid({
             aria-pressed={isSelected(bar)}
             onClick={(e) => onBarClick(e, bar)}
           >
-            {bar + 1}
+            {t('bars.selectedOne', { bar: bar + 1 })}
           </button>
         ))}
 
         <div className="grid-corner" />
         {cols.map((c, cell) => (
-          <div key={cell} className={`grid-number ${cellClass(cell)}`}>
+          <div
+            key={cell}
+            ref={(el) => {
+              numberRefs.current[cell] = el;
+            }}
+            className={`grid-number ${cellClass(cell)} ${c.label ? 'beat' : ''}`}
+          >
             {c.label}
           </div>
         ))}
 
         {rows.map((element) => (
-          <div key={element.id} role="row" className="grid-row">
+          <div
+            key={element.id}
+            role="row"
+            className={[
+              'grid-row',
+              `f-${elementFamily(element)}`,
+              isAudible({ muted, solo }, element.id) ? '' : 'silent',
+            ].join(' ')}
+          >
             <div
               className={[
                 'row-label',
@@ -281,6 +376,14 @@ export function Grid({
                 setMenu({ x: e.clientX, y: e.clientY, elementId: element.id });
               }}
             >
+              <span
+                className="row-lamp"
+                aria-hidden="true"
+                ref={(lamp) => {
+                  if (lamp) lampRefs.current.set(element.id, lamp);
+                  else lampRefs.current.delete(element.id);
+                }}
+              />
               <span className="row-name">{elementName(element, t)}</span>
               {element.key && <kbd className="row-key">{keyLabel(element.key, layout)}</kbd>}
               <button
@@ -306,6 +409,11 @@ export function Grid({
               const hit = hits.get(`${element.id}:${cell}`);
               const level = hit ? velocityLevel(hit.velocity, velocities) : null;
               const offGrid = hit !== undefined && hit.tick !== cell * step;
+              const height = hit ? hitHeight(hit.velocity) : null;
+              const style: Record<string, number> = {};
+              if (height !== null) style['--h'] = height;
+              if (offGrid)
+                style['--dx'] = Math.round(((hit.tick - cell * step) / step) * 100) / 100;
               return (
                 <div
                   key={cell}
@@ -313,6 +421,7 @@ export function Grid({
                   aria-label={level ? t(`velocity.${level}`) : undefined}
                   title={offGrid ? t('editor.offGrid') : undefined}
                   className={`cell ${cellClass(cell)} ${level ?? ''} ${offGrid ? 'off-grid' : ''}`}
+                  style={hit ? (style as CSSProperties) : undefined}
                   onMouseDown={(e) => onCellDown(e, element.id, cell)}
                 />
               );

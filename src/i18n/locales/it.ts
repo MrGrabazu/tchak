@@ -24,6 +24,12 @@ export const it: Messages = {
     modeSong: 'Brano',
     playModeHint: 'Cosa riproduce il pulsante play',
     loop: 'Loop',
+    loopPatternHint: 'La riproduzione di un pattern va sempre in loop',
+    position: 'Posizione',
+    rightClickOptions: 'clic destro per le opzioni',
+    metronomeOptions: 'Opzioni del metronomo',
+    swingUnitHint: 'Clicca per applicare lo swing agli ottavi o ai sedicesimi',
+    dragHint: 'Trascina in su o in giù, usa la rotella o clicca per digitare',
   },
   patterns: {
     title: 'Pattern',
@@ -57,6 +63,13 @@ export const it: Messages = {
     d3: '1/8 terzine',
     d4: '1/16',
     d6: '1/16 sestine',
+    d8: '1/32',
+  },
+  gridDivisionShort: {
+    d2: '1/8',
+    d3: '1/8 T',
+    d4: '1/16',
+    d6: '1/16 S',
     d8: '1/32',
   },
   editor: {
@@ -109,6 +122,8 @@ export const it: Messages = {
     countIn: 'Conteggio',
     countingIn: 'Conteggio {beat} / {beats}',
     passes: 'Passaggi registrati: {count}',
+    passesLabel: 'Passaggi',
+    countInBar: 'Conteggio · una battuta',
     undoPass: "Annulla l'ultimo passaggio",
     keyboard: 'Tastiera…',
     drumKit: 'Batteria elettronica…',
@@ -190,6 +205,7 @@ export const it: Messages = {
   },
   file: {
     menu: 'File',
+    project: 'Progetto Tchak',
     new: 'Nuovo progetto',
     open: 'Apri…',
     save: 'Salva',
@@ -273,6 +289,9 @@ export const it: Messages = {
     native: 'Motore audio: nativo.',
     nativeDetails:
       'Motore audio: nativo, {device}, {rate} Hz · blocco audio {block} ms (ritardo dei colpi dal vivo) · latenza di uscita {latency} ms (considerata in registrazione).',
+    shortWeb: 'Motore audio: Web Audio',
+    shortNative: 'Motore audio: nativo',
+    shortDetails: 'Motore audio: nativo · {rate} Hz · blocco {block} ms · latenza {latency} ms',
   },
   score: {
     view: 'Vista',

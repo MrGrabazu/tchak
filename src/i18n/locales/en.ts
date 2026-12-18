@@ -28,6 +28,12 @@ export const en = {
     modeSong: 'Song',
     playModeHint: 'What the play button plays',
     loop: 'Loop',
+    loopPatternHint: 'Pattern playback always loops',
+    position: 'Position',
+    rightClickOptions: 'right-click for options',
+    metronomeOptions: 'Metronome options',
+    swingUnitHint: 'Click to swing the 8ths or the 16ths',
+    dragHint: 'Drag up or down, scroll, or click to type',
   },
   patterns: {
     title: 'Patterns',
@@ -61,6 +67,13 @@ export const en = {
     d3: '1/8 triplets',
     d4: '1/16',
     d6: '1/16 sextuplets',
+    d8: '1/32',
+  },
+  gridDivisionShort: {
+    d2: '1/8',
+    d3: '1/8 T',
+    d4: '1/16',
+    d6: '1/16 S',
     d8: '1/32',
   },
   editor: {
@@ -112,6 +125,8 @@ export const en = {
     countIn: 'Count-in',
     countingIn: 'Count-in {beat} / {beats}',
     passes: 'Passes recorded: {count}',
+    passesLabel: 'Passes',
+    countInBar: 'Count-in · one bar',
     undoPass: 'Undo last pass',
     keyboard: 'Keyboard…',
     drumKit: 'Electronic kit…',
@@ -192,6 +207,7 @@ export const en = {
   },
   file: {
     menu: 'File',
+    project: 'Tchak project',
     new: 'New project',
     open: 'Open…',
     save: 'Save',
@@ -275,6 +291,9 @@ export const en = {
     native: 'Audio engine: native.',
     nativeDetails:
       'Audio engine: native, {device}, {rate} Hz · audio block {block} ms (delay of live hits) · output latency {latency} ms (taken into account when recording).',
+    shortWeb: 'Audio engine: Web Audio',
+    shortNative: 'Audio engine: native',
+    shortDetails: 'Audio engine: native · {rate} Hz · block {block} ms · latency {latency} ms',
   },
   score: {
     view: 'View',

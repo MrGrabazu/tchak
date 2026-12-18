@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
-import { currentPattern, playbackSnapshot } from '../store/appStore';
+import { playbackSnapshot } from '../store/appStore';
 import { useApp, useAppStore } from '../store/context';
 import { ExportDialog } from './ExportDialog';
 import { FileMenu } from './FileMenu';
@@ -10,9 +10,10 @@ import { ImportDialog } from './ImportDialog';
 import { InputBar } from './InputBar';
 import { KeyMappingDialog } from './KeyMappingDialog';
 import { MidiDialog } from './MidiDialog';
+import { PatternBar, type EditorView } from './PatternBar';
 import { PatternList } from './PatternList';
-import { SelectionBar } from './SelectionBar';
 import { SongTimeline } from './SongTimeline';
+import { StatusBar } from './StatusBar';
 import { Transport } from './Transport';
 import { useDocument, type OpenedMidi } from './useDocument';
 import { useDrumKeys } from './useDrumKeys';
@@ -29,11 +30,9 @@ const ScoreView = lazy(() => import('./ScoreView').then((m) => ({ default: m.Sco
 export function App({ engine }: { engine: Engine }) {
   const { t } = useI18n();
   const store = useAppStore();
-  const pattern = useApp(currentPattern);
   const playMode = useApp((s) => s.playMode);
   const undo = useApp((s) => s.undo);
   const redo = useApp((s) => s.redo);
-  const clearPattern = useApp((s) => s.clearPattern);
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [mapping, setMapping] = useState(false);
@@ -42,7 +41,7 @@ export function App({ engine }: { engine: Engine }) {
   const openSounds = useCallback(() => setSoundsOpen(true), []);
   useSoundKits(engine, openSounds);
   /** Grid (editing) or drum score (reading, printing). */
-  const [view, setView] = useState<'grid' | 'score'>('grid');
+  const [view, setView] = useState<EditorView>('grid');
   const [importing, setImporting] = useState<OpenedMidi | null>(null);
   const {
     name,
@@ -120,72 +119,51 @@ export function App({ engine }: { engine: Engine }) {
   useShortcuts(shortcuts);
 
   return (
-    <div className="app">
+    <div className={['app', recording ? 'recording' : '', countIn ? 'counting' : ''].join(' ')}>
       <Transport
+        engine={engine}
         playing={playing}
+        recording={recording}
+        countIn={countIn}
         onTogglePlay={togglePlay}
+        onToggleRecord={toggleRecord}
         fileMenu={<FileMenu actions={fileActions} name={name} dirty={dirty} />}
       />
       <div className="workspace">
         <PatternList />
         <main className="editor">
-          <div className="editor-header">
-            <h1>{pattern.name}</h1>
-            <button className="text-button" onClick={clearPattern}>
-              {t('transport.clear')}
-            </button>
-            <SelectionBar />
-            <div className="spacer" />
-            <div className="segmented" role="radiogroup" aria-label={t('score.view')}>
-              {(['grid', 'score'] as const).map((v) => (
-                <button
-                  key={v}
-                  role="radio"
-                  aria-checked={view === v}
-                  className={view === v ? 'on' : ''}
-                  onClick={() => setView(v)}
-                >
-                  {v === 'grid' ? t('score.grid') : t('score.score')}
-                </button>
-              ))}
-            </div>
-          </div>
+          <PatternBar view={view} onViewChange={setView} />
           <InputBar
             recording={recording}
             countIn={countIn}
-            onToggleRecord={toggleRecord}
             onOpenMapping={() => setMapping(true)}
             onOpenMidi={() => setMidiSettings(true)}
             onOpenSounds={openSounds}
           />
-          {view === 'grid' ? (
-            <Grid engine={engine} layout={layout} />
-          ) : (
-            <Suspense fallback={<p className="hint">{t('score.loading')}</p>}>
-              <ScoreView />
-            </Suspense>
-          )}
-          <footer className="editor-footer">
-            <div className="legend">
-              <span>
-                <i className="dot accent" />
-                {t('velocity.accent')}
-              </span>
-              <span>
-                <i className="dot normal" />
-                {t('velocity.normal')}
-              </span>
-              <span>
-                <i className="dot ghost" />
-                {t('velocity.ghost')}
-              </span>
-            </div>
-            <p className="hint">{t('editor.mouseHint')}</p>
-            <p className="hint">{t('editor.keyHint')}</p>
-          </footer>
+          <div className="grid-well">
+            {view === 'grid' ? (
+              <Grid engine={engine} layout={layout} />
+            ) : (
+              <Suspense fallback={<p className="hint">{t('score.loading')}</p>}>
+                <ScoreView />
+              </Suspense>
+            )}
+            {countIn && view === 'grid' && (
+              <div className="count-in-overlay" aria-hidden="true">
+                <b key={countIn.beat}>{countIn.beat}</b>
+                <div className="count-in-pips">
+                  {Array.from({ length: countIn.beats }, (_, i) => (
+                    <s key={i} className={i < countIn.beat ? 'on' : ''} />
+                  ))}
+                </div>
+                <span>{t('input.countInBar')}</span>
+              </div>
+            )}
+          </div>
         </main>
       </div>
       <SongTimeline engine={engine} />
+      <StatusBar engine={engine} view={view} recording={recording} />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {importing && (
         <ImportDialog
