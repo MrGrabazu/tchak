@@ -9,6 +9,7 @@ import { Grid } from './Grid';
 import { ImportDialog } from './ImportDialog';
 import { InputBar } from './InputBar';
 import { KeyMappingDialog } from './KeyMappingDialog';
+import { MidiDialog } from './MidiDialog';
 import { PatternList } from './PatternList';
 import { SelectionBar } from './SelectionBar';
 import { SongTimeline } from './SongTimeline';
@@ -16,6 +17,7 @@ import { Transport } from './Transport';
 import { useDocument, type OpenedMidi } from './useDocument';
 import { useDrumKeys } from './useDrumKeys';
 import { useKeyboardLayout } from './useKeyboardLayout';
+import { useMidiDrums } from './useMidiDrums';
 import { useRecorder } from './useRecorder';
 import { useShortcuts } from './useShortcuts';
 
@@ -30,6 +32,7 @@ export function App({ engine }: { engine: Engine }) {
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [mapping, setMapping] = useState(false);
+  const [midiSettings, setMidiSettings] = useState(false);
   const [importing, setImporting] = useState<OpenedMidi | null>(null);
   const {
     name,
@@ -44,6 +47,7 @@ export function App({ engine }: { engine: Engine }) {
   const { recording, countIn, toggleRecord } = useRecorder(engine);
   const layout = useKeyboardLayout();
   useDrumKeys(engine);
+  useMidiDrums(engine);
 
   // Every state change is sent to the engine, so edits are heard while playing.
   useEffect(() => {
@@ -127,6 +131,7 @@ export function App({ engine }: { engine: Engine }) {
             countIn={countIn}
             onToggleRecord={toggleRecord}
             onOpenMapping={() => setMapping(true)}
+            onOpenMidi={() => setMidiSettings(true)}
           />
           <Grid engine={engine} layout={layout} />
           <footer className="editor-footer">
@@ -159,6 +164,7 @@ export function App({ engine }: { engine: Engine }) {
         />
       )}
       {mapping && <KeyMappingDialog layout={layout} onClose={() => setMapping(false)} />}
+      {midiSettings && <MidiDialog onClose={() => setMidiSettings(false)} />}
     </div>
   );
 }

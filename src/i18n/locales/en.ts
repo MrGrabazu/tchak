@@ -114,6 +114,7 @@ export const en = {
     passes: 'Passes recorded: {count}',
     undoPass: 'Undo last pass',
     keyboard: 'Keyboard…',
+    drumKit: 'Electronic kit…',
     padsHint: 'Drum keys play the kit at any time · Shift: accent · Alt: ghost',
   },
   mapping: {
@@ -130,6 +131,30 @@ export const en = {
       'Keys are identified by their position on the keyboard: the mapping is the same on AZERTY and QWERTY.',
     reset: 'Default keys',
     close: 'Close',
+  },
+  midi: {
+    title: 'Electronic drum kit',
+    device: 'MIDI input',
+    none: 'None',
+    refresh: 'Refresh',
+    status: {
+      off: 'Not connected',
+      connecting: 'Connecting…',
+      connected: 'Connected',
+      error: 'Connection failed',
+    },
+    noDevice: 'No MIDI device found. Plug in the module (USB or MIDI interface), then Refresh.',
+    strikeAPad: 'Strike a pad to see what the module sends.',
+    lastHit: 'Last hit: note {note}, velocity {velocity} → {element}',
+    unassigned: 'not assigned',
+    notes: 'MIDI notes',
+    removeNote: 'Ignore note {note}',
+    learn: 'Learn',
+    strike: 'Strike the pad…',
+    hint: 'The usual notes of Roland, Alesis, Yamaha and other modules are known. For a pad that plays nothing or the wrong element: Learn, then strike it.',
+    velocityHint:
+      'Hits keep the velocity played. Pads play, record and step like the keyboard keys.',
+    reset: 'Default notes',
   },
   settings: {
     language: 'Language',

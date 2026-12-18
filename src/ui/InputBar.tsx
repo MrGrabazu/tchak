@@ -1,22 +1,27 @@
+import { useStore } from 'zustand';
 import type { CountIn } from '../engine/types';
+import { midiStore } from '../store/midiStore';
 import { useI18n } from '../i18n/context';
 import { currentPattern, type RecordMode } from '../store/appStore';
 import { useApp } from '../store/context';
 import { GRID_DIVISIONS, gridDivisionLabel } from './labels';
 
-/** Keyboard input controls: step input, live recording, keyboard mapping. */
+/** Input controls: step input, live recording, electronic kit, keyboard mapping. */
 export function InputBar({
   recording,
   countIn,
   onToggleRecord,
   onOpenMapping,
+  onOpenMidi,
 }: {
   recording: boolean;
   countIn: CountIn | null;
   onToggleRecord: () => void;
   onOpenMapping: () => void;
+  onOpenMidi: () => void;
 }) {
   const { t } = useI18n();
+  const midiStatus = useStore(midiStore, (s) => s.status);
   const pattern = useApp(currentPattern);
   const stepMode = useApp((s) => s.stepMode);
   const autoAdvance = useApp((s) => s.autoAdvance);
@@ -115,6 +120,10 @@ export function InputBar({
 
         <div className="spacer" />
 
+        <button className="text-button" onClick={onOpenMidi} title={t(`midi.status.${midiStatus}`)}>
+          <span className={`midi-dot ${midiStatus}`} aria-hidden="true" />
+          {t('input.drumKit')}
+        </button>
         <button className="text-button" onClick={onOpenMapping}>
           ⌨ {t('input.keyboard')}
         </button>

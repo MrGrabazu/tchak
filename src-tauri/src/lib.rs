@@ -1,5 +1,6 @@
-//! Native side of Tchak: window, file dialogs and file read/write.
-//! v2: audio engine (cpal), MIDI input (midir), .mid read/write (midly).
+//! Native side of Tchak: window, file dialogs, file read/write and MIDI input.
+
+mod midi;
 
 use std::path::Path;
 use tauri::{Emitter, Manager};
@@ -70,11 +71,15 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .manage(midi::MidiState::default())
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             read_binary_file,
             write_file,
-            startup_file
+            startup_file,
+            midi::midi_inputs,
+            midi::midi_connect,
+            midi::midi_disconnect
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tchak");

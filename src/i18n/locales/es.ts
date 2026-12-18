@@ -112,6 +112,7 @@ export const es: Messages = {
     passes: 'Pasadas grabadas: {count}',
     undoPass: 'Deshacer la última pasada',
     keyboard: 'Teclado…',
+    drumKit: 'Batería electrónica…',
     padsHint: 'Las teclas del kit tocan la batería en todo momento · Mayús: acento · Alt: fantasma',
   },
   mapping: {
@@ -128,6 +129,31 @@ export const es: Messages = {
       'Las teclas se identifican por su posición en el teclado: la asignación es la misma en AZERTY y QWERTY.',
     reset: 'Teclas por defecto',
     close: 'Cerrar',
+  },
+  midi: {
+    title: 'Batería electrónica',
+    device: 'Entrada MIDI',
+    none: 'Ninguna',
+    refresh: 'Actualizar',
+    status: {
+      off: 'No conectada',
+      connecting: 'Conectando…',
+      connected: 'Conectada',
+      error: 'Error de conexión',
+    },
+    noDevice:
+      'No se ha encontrado ningún dispositivo MIDI. Conecta el módulo (USB o interfaz MIDI) y pulsa Actualizar.',
+    strikeAPad: 'Golpea un pad para ver lo que envía el módulo.',
+    lastHit: 'Último golpe: nota {note}, velocidad {velocity} → {element}',
+    unassigned: 'sin asignar',
+    notes: 'Notas MIDI',
+    removeNote: 'Ignorar la nota {note}',
+    learn: 'Aprender',
+    strike: 'Golpea el pad…',
+    hint: 'Se reconocen las notas habituales de los módulos Roland, Alesis, Yamaha y otros. Para un pad que no suena o toca el elemento equivocado: Aprender y luego golpéalo.',
+    velocityHint:
+      'Los golpes conservan la velocidad tocada. Los pads tocan, graban y escriben paso a paso como las teclas.',
+    reset: 'Notas por defecto',
   },
   settings: {
     language: 'Idioma',

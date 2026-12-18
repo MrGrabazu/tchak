@@ -111,6 +111,7 @@ export const de: Messages = {
     passes: 'Aufgenommene Durchgänge: {count}',
     undoPass: 'Letzten Durchgang rückgängig',
     keyboard: 'Tastatur…',
+    drumKit: 'E-Drum-Set…',
     padsHint: 'Die Kit-Tasten spielen jederzeit das Schlagzeug · Umschalt: Akzent · Alt: Ghost',
   },
   mapping: {
@@ -127,6 +128,31 @@ export const de: Messages = {
       'Tasten werden über ihre Position auf der Tastatur erkannt: Die Belegung ist auf AZERTY und QWERTZ gleich.',
     reset: 'Standardtasten',
     close: 'Schließen',
+  },
+  midi: {
+    title: 'E-Drum-Set',
+    device: 'MIDI-Eingang',
+    none: 'Keiner',
+    refresh: 'Aktualisieren',
+    status: {
+      off: 'Nicht verbunden',
+      connecting: 'Verbinde…',
+      connected: 'Verbunden',
+      error: 'Verbindung fehlgeschlagen',
+    },
+    noDevice:
+      'Kein MIDI-Gerät gefunden. Schließe das Modul an (USB oder MIDI-Interface) und klicke auf Aktualisieren.',
+    strikeAPad: 'Schlag auf ein Pad, um zu sehen, was das Modul sendet.',
+    lastHit: 'Letzter Schlag: Note {note}, Anschlag {velocity} → {element}',
+    unassigned: 'nicht zugewiesen',
+    notes: 'MIDI-Noten',
+    removeNote: 'Note {note} ignorieren',
+    learn: 'Lernen',
+    strike: 'Schlag auf das Pad…',
+    hint: 'Die üblichen Noten von Roland-, Alesis-, Yamaha- und anderen Modulen werden erkannt. Für ein Pad, das stumm bleibt oder das falsche Element spielt: Lernen, dann draufschlagen.',
+    velocityHint:
+      'Schläge behalten den gespielten Anschlag. Pads spielen, nehmen auf und geben Schritt für Schritt ein wie die Tasten.',
+    reset: 'Standardnoten',
   },
   settings: {
     language: 'Sprache',
