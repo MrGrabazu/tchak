@@ -5,8 +5,8 @@ mod midi;
 use std::path::Path;
 use tauri::{Emitter, Manager};
 
-/// Files the app is allowed to read and write: projects and MIDI exports.
-const ALLOWED_EXTENSIONS: [&str; 3] = ["tchak", "mid", "midi"];
+/// Files the app is allowed to read and write: projects, MIDI and MusicXML exports.
+const ALLOWED_EXTENSIONS: [&str; 4] = ["tchak", "mid", "midi", "musicxml"];
 
 fn check_extension(path: &str) -> Result<(), String> {
     let ext = Path::new(path)
@@ -110,6 +110,7 @@ mod tests {
         assert!(check_extension("C:/songs/groove.tchak").is_ok());
         assert!(check_extension("/home/me/groove.MID").is_ok());
         assert!(check_extension("groove.midi").is_ok());
+        assert!(check_extension("groove.musicxml").is_ok());
     }
 
     #[test]

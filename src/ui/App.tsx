@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine } from '../engine/types';
 import { useI18n } from '../i18n/context';
 import { currentPattern, playbackSnapshot } from '../store/appStore';
@@ -21,6 +21,9 @@ import { useMidiDrums } from './useMidiDrums';
 import { useRecorder } from './useRecorder';
 import { useShortcuts } from './useShortcuts';
 
+/** The score view brings VexFlow and its music font (~1 MB): loaded when first shown. */
+const ScoreView = lazy(() => import('./ScoreView').then((m) => ({ default: m.ScoreView })));
+
 export function App({ engine }: { engine: Engine }) {
   const { t } = useI18n();
   const store = useAppStore();
@@ -33,6 +36,8 @@ export function App({ engine }: { engine: Engine }) {
   const [exporting, setExporting] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [midiSettings, setMidiSettings] = useState(false);
+  /** Grid (editing) or drum score (reading, printing). */
+  const [view, setView] = useState<'grid' | 'score'>('grid');
   const [importing, setImporting] = useState<OpenedMidi | null>(null);
   const {
     name,
@@ -125,6 +130,20 @@ export function App({ engine }: { engine: Engine }) {
               {t('transport.clear')}
             </button>
             <SelectionBar />
+            <div className="spacer" />
+            <div className="segmented" role="radiogroup" aria-label={t('score.view')}>
+              {(['grid', 'score'] as const).map((v) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={view === v}
+                  className={view === v ? 'on' : ''}
+                  onClick={() => setView(v)}
+                >
+                  {v === 'grid' ? t('score.grid') : t('score.score')}
+                </button>
+              ))}
+            </div>
           </div>
           <InputBar
             recording={recording}
@@ -133,7 +152,13 @@ export function App({ engine }: { engine: Engine }) {
             onOpenMapping={() => setMapping(true)}
             onOpenMidi={() => setMidiSettings(true)}
           />
-          <Grid engine={engine} layout={layout} />
+          {view === 'grid' ? (
+            <Grid engine={engine} layout={layout} />
+          ) : (
+            <Suspense fallback={<p className="hint">{t('score.loading')}</p>}>
+              <ScoreView />
+            </Suspense>
+          )}
           <footer className="editor-footer">
             <div className="legend">
               <span>

@@ -912,6 +912,71 @@ h2 {
   font-size: 12px;
 }
 
+/* ---------- score ---------- */
+
+.score-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.score-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* VexFlow draws in black: the score sits on a white sheet. */
+.score-canvas {
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+}
+
+.score-canvas svg {
+  display: block;
+}
+
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  /* Only the score is printed. */
+  body * {
+    visibility: hidden;
+  }
+
+  .score-view,
+  .score-view * {
+    visibility: visible;
+  }
+
+  .score-view {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+
+  .score-view .hint,
+  .no-print {
+    display: none;
+  }
+
+  .score-title {
+    color: #000;
+    font-size: 18px;
+  }
+
+  .score-canvas {
+    padding: 0;
+  }
+}
+
 /* ---------- electronic kit ---------- */
 
 .midi-device {
